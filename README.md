@@ -141,3 +141,16 @@ list_models()     ->  models/*.html
 工具返回值里直接带 image block，模型看原图，自己决定下一步。
 
 （`tools/gen_model.mjs` 那个带固定格式 system prompt 的旧脚本已删掉，因为它正是上面说的反例。）
+## 外部 agent 接入
+
+这个仓库本身就是一个给外部 coding agent 的「工具 + skill + 空间」：
+
+| host | 怎么接 |
+|---|---|
+| **Claude Code** | 仓库根的 `.mcp.json` 会被识别（批准 hypha-model server）；skill 复制一下：`cp -r skills/hypha-model .claude/skills/` |
+| **Codex CLI** | `~/.codex/config.toml` 加 `[mcp_servers.hypha-model]` `command = "node"` `args = ["<abs>/tools/mcp.mjs"]`；仓库根的 `AGENTS.md` 自动读 |
+| **Cursor** | `.cursor/mcp.json` 已放好 |
+| **其他 MCP host** | 直接跑 `node tools/mcp.mjs`，工具 `bake_model` / `view_model` / `list_models` |
+
+`.mcp.json` 里用的是相对仓库：`node tools/mcp.mjs` —— 所以 host 要在本目录启动，
+或者把 `tools/mcp.mjs` 换成绝对路径。
