@@ -29,13 +29,14 @@ struct VOut {
   @location(0) wpos: vec3<f32>,
   @location(1) nrm: vec3<f32>,
   @location(2) col: vec3<f32>,
+  @location(3) uv: vec2<f32>,
 };
 
 @vertex
-fn vs(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) c: vec3<f32>) -> VOut {
+fn vs(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) c: vec3<f32>, @location(3) uv: vec2<f32>) -> VOut {
   var o: VOut;
   o.pos = u.viewProj * vec4<f32>(p, 1.0);
-  o.wpos = p; o.nrm = n; o.col = c;
+  o.wpos = p; o.nrm = n; o.col = c; o.uv = uv;
   return o;
 }
 
@@ -48,7 +49,9 @@ fn fs(i: VOut) -> @location(0) vec4<f32> {
   let h = normalize(l + v);
   let spec = pow(max(dot(n, h), 0.0), 32.0) * 0.30;
   let rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.15;
-  let c = i.col * (0.28 + 0.85 * ndl) + vec3<f32>(spec + rim);
+  let chk = (i32(floor(i.uv.x * 8.0)) + i32(floor(i.uv.y * 8.0))) & 1;
+  let pat = select(0.70, 1.0, chk == 0);
+  let c = i.col * (0.28 + 0.85 * ndl) * pat + vec3<f32>(spec + rim);
   return vec4<f32>(c, 1.0);
 }
 `;
@@ -102,11 +105,12 @@ async function initGpu() {
     vertex: {
       module, entryPoint: 'vs',
       buffers: [{
-        arrayStride: 36,
+        arrayStride: 44,
         attributes: [
           { shaderLocation: 0, offset: 0, format: 'float32x3' },
           { shaderLocation: 1, offset: 12, format: 'float32x3' },
           { shaderLocation: 2, offset: 24, format: 'float32x3' },
+          { shaderLocation: 3, offset: 36, format: 'float32x2' },
         ],
       }],
     },
@@ -137,8 +141,8 @@ function upload(mesh, enc, lod) {
     inter = d.vb;
     if (!(lod === 0 && currentBaked.meshlets)) idxData = d.ib;
   } else {
-    const f = new Float32Array(n * 9);
-    for (let i = 0; i < n; i++) { f.set(mesh.pos.subarray(i*3,i*3+3), i*9); f.set(mesh.nrm.subarray(i*3,i*3+3), i*9+3); f.set(mesh.col.subarray(i*3,i*3+3), i*9+6); }
+    const f = new Float32Array(n * 11);
+    for (let i = 0; i < n; i++) { f.set(mesh.pos.subarray(i*3,i*3+3), i*11); f.set(mesh.nrm.subarray(i*3,i*3+3), i*11+3); f.set(mesh.col.subarray(i*3,i*3+3), i*11+6); f.set(mesh.uv.subarray(i*2,i*2+2), i*11+9); }
     inter = f;
   }
   lastDecodeMs = decodeMs;

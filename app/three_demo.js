@@ -28,6 +28,18 @@ controls.enableDamping = true;
 controls.target.set(0, 1, 0);
 
 const loader = new GLTFLoader();
+
+// a little canvas checker texture to prove the new TEXCOORD_0 is real
+function makeChecker() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#9fb0c8'; g.fillRect(0, 0, 32, 32); g.fillRect(32, 32, 32, 32);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(4, 4);
+  return t;
+}
+const checker = makeChecker();
 let current = null;
 
 function firstMesh(root) {
@@ -41,7 +53,9 @@ async function loadModel(name) {
   const meshes = [];
   for (let i = 0; i < 3; i++) {
     const g = await loader.loadAsync('./exports/' + name + '.lod' + i + '.glb');
-    meshes.push(firstMesh(g.scene));
+    const mm = firstMesh(g.scene);
+    mm.material.map = checker; mm.material.needsUpdate = true;
+    meshes.push(mm);
   }
   const lod = new THREE.LOD();
   lod.addLevel(meshes[0], 0);

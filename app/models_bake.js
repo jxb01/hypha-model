@@ -77,23 +77,24 @@ function geoBox(w, h, d) {
     { n:[0,0,1],  c:[[-x,-y,z],[x,-y,z],[x,y,z],[-x,y,z]] },
     { n:[0,0,-1], c:[[x,-y,-z],[-x,-y,-z],[-x,y,-z],[x,y,-z]] },
   ];
-  const g = { pos: [], nrm: [], idx: [] };
+  const g = { pos: [], nrm: [], uv: [], idx: [] };
   for (const f of faces) {
     const b = g.pos.length / 3;
     for (const p of f.c) { g.pos.push(...p); g.nrm.push(...f.n); }
+    g.uv.push(0,0, 0,1, 1,1, 1,0);
     g.idx.push(b, b+1, b+2, b, b+2, b+3);
   }
   return g;
 }
 
 function geoSphere(r, seg = 24, rings = 16) {
-  const g = { pos: [], nrm: [], idx: [] };
+  const g = { pos: [], nrm: [], uv: [], idx: [] };
   for (let i = 0; i <= rings; i++) {
     const lat = -Math.PI/2 + Math.PI * i / rings;
     for (let j = 0; j <= seg; j++) {
       const lon = 2 * Math.PI * j / seg;
       const nx = Math.cos(lat) * Math.cos(lon), ny = Math.sin(lat), nz = Math.cos(lat) * Math.sin(lon);
-      g.pos.push(nx*r, ny*r, nz*r); g.nrm.push(nx, ny, nz);
+      g.pos.push(nx*r, ny*r, nz*r); g.nrm.push(nx, ny, nz); g.uv.push(j / seg, i / rings);
     }
   }
   for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) {
@@ -104,23 +105,25 @@ function geoSphere(r, seg = 24, rings = 16) {
 }
 
 function geoCylinder(r, h, seg = 20) {
-  const g = { pos: [], nrm: [], idx: [] };
+  const g = { pos: [], nrm: [], uv: [], idx: [] };
   for (let i = 0; i < seg; i++) {
     const a0 = 2*Math.PI*i/seg, a1 = 2*Math.PI*(i+1)/seg;
     const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
     const b = g.pos.length / 3;
     g.pos.push(r*c0,-h/2,r*s0, r*c1,-h/2,r*s1, r*c1,h/2,r*s1, r*c0,h/2,r*s0);
     g.nrm.push(c0,0,s0, c1,0,s1, c1,0,s1, c0,0,s0);
+    g.uv.push(i/seg,0, (i+1)/seg,0, (i+1)/seg,1, i/seg,1);
     g.idx.push(b, b+2, b+1, b, b+3, b+2);
   }
   // caps
   for (const top of [true, false]) {
     const yy = top ? h/2 : -h/2, ny = top ? 1 : -1;
     const b = g.pos.length / 3;
-    g.pos.push(0, yy, 0); g.nrm.push(0, ny, 0);
+    g.pos.push(0, yy, 0); g.nrm.push(0, ny, 0); g.uv.push(0.5, 0.5);
     for (let i = 0; i <= seg; i++) {
       const a = 2*Math.PI*i/seg;
       g.pos.push(r*Math.cos(a), yy, r*Math.sin(a)); g.nrm.push(0, ny, 0);
+      g.uv.push(0.5 + 0.5*Math.cos(a), 0.5 + 0.5*Math.sin(a));
     }
     for (let i = 0; i < seg; i++) {
       if (top) g.idx.push(b, b+2+i, b+1+i); else g.idx.push(b, b+1+i, b+2+i);
@@ -130,7 +133,7 @@ function geoCylinder(r, h, seg = 20) {
 }
 
 function geoCone(r, h, seg = 20) {
-  const g = { pos: [], nrm: [], idx: [] };
+  const g = { pos: [], nrm: [], uv: [], idx: [] };
   for (let i = 0; i < seg; i++) {
     const a0 = 2*Math.PI*i/seg, a1 = 2*Math.PI*(i+1)/seg;
     const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
@@ -139,25 +142,28 @@ function geoCone(r, h, seg = 20) {
     const b = g.pos.length / 3;
     g.pos.push(r*c0,-h/2,r*s0, 0,h/2,0, r*c1,-h/2,r*s1);
     g.nrm.push(...n0, ...n1, ...n1);
+    g.uv.push(i/seg, 0, (i+0.5)/seg, 1, (i+1)/seg, 0);
     g.idx.push(b, b+1, b+2);
   }
   const b = g.pos.length / 3;
-  g.pos.push(0,-h/2,0); g.nrm.push(0,-1,0);
+  g.pos.push(0,-h/2,0); g.nrm.push(0,-1,0); g.uv.push(0.5, 0.5);
   for (let i = 0; i <= seg; i++) {
     const a = 2*Math.PI*i/seg;
     g.pos.push(r*Math.cos(a), -h/2, r*Math.sin(a)); g.nrm.push(0,-1,0);
+    g.uv.push(0.5 + 0.5*Math.cos(a), 0.5 + 0.5*Math.sin(a));
   }
   for (let i = 0; i < seg; i++) g.idx.push(b, b+1+i, b+2+i);
   return g;
 }
 
 function geoTorus(R, r, segU = 28, segV = 14) {
-  const g = { pos: [], nrm: [], idx: [] };
+  const g = { pos: [], nrm: [], uv: [], idx: [] };
   for (let i = 0; i <= segU; i++) for (let j = 0; j <= segV; j++) {
     const u = 2*Math.PI*i/segU, v = 2*Math.PI*j/segV;
     const cu = Math.cos(u), su = Math.sin(u), cv = Math.cos(v), sv = Math.sin(v);
     g.pos.push((R + r*cv)*cu, r*sv, (R + r*cv)*su);
     g.nrm.push(cv*cu, sv, cv*su);
+    g.uv.push(i / segU, j / segV);
   }
   for (let i = 0; i < segU; i++) for (let j = 0; j < segV; j++) {
     const a = i*(segV+1)+j, b = a + segV + 1;
@@ -166,7 +172,6 @@ function geoTorus(R, r, segU = 28, segV = 14) {
   return g;
 }
 
-// ---- polygons: ear clipping + extrusion + lathe ----------------------------
 function pairs(s) {
   const t = String(s || '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
   const out = [];
@@ -182,11 +187,7 @@ function area2(pts) {
   return a / 2;
 }
 function triArea2(a, b, c) { return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]); }
-function pointInTri(p, a, b, c) {
-  const d1 = triArea2(a, b, p), d2 = triArea2(b, c, p), d3 = triArea2(c, a, p);
-  const neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
-  return !(neg && pos);
-}
+
 // earcut (mapbox, ISC) does the polygon triangulation now — handles concave shapes and holes.
 function triangulate2D(pts) {
   const flat = new Float64Array(pts.length * 2);
@@ -200,23 +201,29 @@ function triangulate2D(pts) {
   }
   return tris;
 }
+
 // h-extrude: points are (x,z) pairs, extruded along Y by depth (centred).
 function geoExtrude(points, depth) {
   let pts = points.slice();
   if (area2(pts) < 0) pts.reverse();
   const tris = triangulate2D(pts);
   const h = depth / 2;
-  const g = { pos: [], nrm: [], idx: [] };
-  // caps: CCW in (x,z) => normal -Y (bottom); the top is the same ring reversed.
+  let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
+  for (const p of pts) { if (p[0]<u0) u0=p[0]; if (p[0]>u1) u1=p[0]; if (p[1]<v0) v0=p[1]; if (p[1]>v1) v1=p[1]; }
+  const du = (u1-u0)||1, dv = (v1-v0)||1;
+  const cu = p => (p[0]-u0)/du, cv = p => (p[1]-v0)/dv;
+  const g = { pos: [], nrm: [], uv: [], idx: [] };
   for (const [i0, i1, i2] of tris) {
     const a = pts[i0], b = pts[i1], c = pts[i2];
     const bot = g.pos.length / 3;
     g.pos.push(a[0], -h, a[1], b[0], -h, b[1], c[0], -h, c[1]);
     g.nrm.push(0, -1, 0, 0, -1, 0, 0, -1, 0);
+    g.uv.push(cu(a), cv(a), cu(b), cv(b), cu(c), cv(c));
     g.idx.push(bot, bot + 1, bot + 2);
     const top = g.pos.length / 3;
     g.pos.push(a[0], h, a[1], b[0], h, b[1], c[0], h, c[1]);
     g.nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+    g.uv.push(cu(a), cv(a), cu(b), cv(b), cu(c), cv(c));
     g.idx.push(top, top + 2, top + 1);
   }
   // side walls
@@ -228,6 +235,7 @@ function geoExtrude(points, depth) {
     const base = g.pos.length / 3;
     g.pos.push(a[0], -h, a[1],  b[0], -h, b[1],  b[0], h, b[1],  a[0], h, a[1]);
     g.nrm.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
+    g.uv.push(i/pts.length, 0, (i+1)/pts.length, 0, (i+1)/pts.length, 1, i/pts.length, 1);
     g.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
   }
   return g;
@@ -235,7 +243,7 @@ function geoExtrude(points, depth) {
 
 // h-revolve: profile is (r,y) pairs, rotated around the Y axis.
 function geoRevolve(prof, seg = 24) {
-  const g = { pos: [], nrm: [], idx: [] };
+  const g = { pos: [], nrm: [], uv: [], idx: [] };
   for (let i = 0; i < prof.length - 1; i++) {
     const r0 = prof[i][0], y0 = prof[i][1], r1 = prof[i+1][0], y1 = prof[i+1][1];
     const dr = r1 - r0, dy = y1 - y0;
@@ -247,6 +255,7 @@ function geoRevolve(prof, seg = 24) {
       const b = g.pos.length / 3;
       g.pos.push(r0*c0,y0,r0*s0, r0*c1,y0,r0*s1, r1*c1,y1,r1*s1, r1*c0,y1,r1*s0);
       g.nrm.push(nr*c0,ny,nr*s0, nr*c1,ny,nr*s1, nr*c1,ny,nr*s1, nr*c0,ny,nr*s0);
+      g.uv.push(j/seg, i/(prof.length-1), (j+1)/seg, i/(prof.length-1), (j+1)/seg, (i+1)/(prof.length-1), j/seg, (i+1)/(prof.length-1));
       g.idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
     }
   }
@@ -270,6 +279,8 @@ function emit(mesh, g, m, color) {
     const p = m4point(m, [g.pos[i], g.pos[i+1], g.pos[i+2]]);
     const n = m4normal(m, [g.nrm[i], g.nrm[i+1], g.nrm[i+2]]);
     mesh.pos.push(...p); mesh.nrm.push(...n); mesh.col.push(...color);
+    const vi = i / 3;
+    mesh.uv.push(g.uv[vi*2], g.uv[vi*2+1]);
   }
   for (let i = 0; i < g.idx.length; i++) mesh.idx.push(base + g.idx[i]);
 }
@@ -303,8 +314,11 @@ function toManifold(raw) {
 function appendManifoldMesh(out, mm, color) {
   const np = mm.numProp, vp = mm.vertProperties;
   const n = vp.length / np, tv = mm.triVerts;
-  const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) { pos[i*3] = vp[i*np]; pos[i*3+1] = vp[i*np+1]; pos[i*3+2] = vp[i*np+2]; }
+  let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity,w0=Infinity,w1=-Infinity;
+  for (let i=0;i<n;i++){ const x=pos[i*3],y=pos[i*3+1],z=pos[i*3+2]; if(x<u0)u0=x; if(x>u1)u1=x; if(y<v0)v0=y; if(y>v1)v1=y; if(z<w0)w0=z; if(z>w1)w1=z; }
+  const du=(u1-u0)||1, dv=(v1-v0)||1, dw=(w1-w0)||1;
   // area-weighted vertex normals from the boolean result
   for (let t = 0; t < tv.length; t += 3) {
     const a = tv[t]*3, b = tv[t+1]*3, c = tv[t+2]*3;
@@ -317,9 +331,14 @@ function appendManifoldMesh(out, mm, color) {
     const l = Math.hypot(nrm[i*3], nrm[i*3+1], nrm[i*3+2]) || 1;
     nrm[i*3] /= l; nrm[i*3+1] /= l; nrm[i*3+2] /= l;
     col[i*3] = color[0]; col[i*3+1] = color[1]; col[i*3+2] = color[2];
+    const ax=Math.abs(nrm[i*3]), ay=Math.abs(nrm[i*3+1]), az=Math.abs(nrm[i*3+2]);
+    if (ay >= ax && ay >= az) { uv[i*2] = (pos[i*3]-u0)/du; uv[i*2+1] = (pos[i*3+2]-w0)/dw; }
+    else if (ax >= az) { uv[i*2] = (pos[i*3+2]-w0)/dw; uv[i*2+1] = (pos[i*3+1]-v0)/dv; }
+    else { uv[i*2] = (pos[i*3]-u0)/du; uv[i*2+1] = (pos[i*3+1]-v0)/dv; }
   }
   const base = out.pos.length / 3;
   for (let i = 0; i < pos.length; i++) { out.pos.push(pos[i]); out.nrm.push(nrm[i]); out.col.push(col[i]); }
+  for (let i = 0; i < n; i++) out.uv.push(uv[i*2], uv[i*2+1]);
   for (let i = 0; i < tv.length; i++) out.idx.push(base + tv[i]);
 }
 
@@ -341,7 +360,7 @@ function walk(el, parent, mesh, stats) {
       if (!child.children.length) throw new Error(tag + ' needs children (first = base)');
       const mans = [];
       for (const c of child.children) {
-        const tmp = { pos: [], nrm: [], col: [], idx: [] };
+        const tmp = { pos: [], nrm: [], col: [], uv: [], idx: [] };
         walk({ children: [c] }, m, tmp, stats);
         if (tmp.idx.length) mans.push(toManifold(tmp));
       }
@@ -373,22 +392,24 @@ function walk(el, parent, mesh, stats) {
 // ---- optimizers -----------------------------------------------------------
 function weld(mesh) {
   const map = new Map(), ni = new Uint32Array(mesh.idx.length);
-  const pos = [], nrm = [], col = [];
+  const pos = [], nrm = [], col = [], uv = [];
   for (let i = 0; i < mesh.idx.length; i++) {
-    const v = mesh.idx[i] * 3;
+    const v = mesh.idx[i] * 3, t = mesh.idx[i] * 2;
     const k = mesh.pos[v].toFixed(5) + ',' + mesh.pos[v+1].toFixed(5) + ',' + mesh.pos[v+2].toFixed(5) + '|' +
       mesh.nrm[v].toFixed(4) + ',' + mesh.nrm[v+1].toFixed(4) + ',' + mesh.nrm[v+2].toFixed(4) + '|' +
-      mesh.col[v].toFixed(3) + ',' + mesh.col[v+1].toFixed(3) + ',' + mesh.col[v+2].toFixed(3);
+      mesh.col[v].toFixed(3) + ',' + mesh.col[v+1].toFixed(3) + ',' + mesh.col[v+2].toFixed(3) + '|' +
+      mesh.uv[t].toFixed(4) + ',' + mesh.uv[t+1].toFixed(4);
     let w = map.get(k);
     if (w === undefined) {
       w = pos.length / 3; map.set(k, w);
       pos.push(mesh.pos[v], mesh.pos[v+1], mesh.pos[v+2]);
       nrm.push(mesh.nrm[v], mesh.nrm[v+1], mesh.nrm[v+2]);
       col.push(mesh.col[v], mesh.col[v+1], mesh.col[v+2]);
+      uv.push(mesh.uv[t], mesh.uv[t+1]);
     }
     ni[i] = w;
   }
-  return { pos: Float32Array.from(pos), nrm: Float32Array.from(nrm), col: Float32Array.from(col), idx: ni };
+  return { pos: Float32Array.from(pos), nrm: Float32Array.from(nrm), col: Float32Array.from(col), uv: Float32Array.from(uv), idx: ni };
 }
 
 // vertex clustering (grid) decimation — cheap, deterministic, good enough for LOD
@@ -407,20 +428,22 @@ function lodCluster(mesh, cells) {
     const cx = Math.floor((mesh.pos[i*3]-mn[0])/cell), cy = Math.floor((mesh.pos[i*3+1]-mn[1])/cell), cz = Math.floor((mesh.pos[i*3+2]-mn[2])/cell);
     const k = cx + ',' + cy + ',' + cz;
     let id = map.get(k);
-    if (id === undefined) { id = acc.length; map.set(k, id); acc.push([0,0,0,0,0,0,0,0,0,0]); }
+    if (id === undefined) { id = acc.length; map.set(k, id); acc.push([0,0,0,0,0,0,0,0,0,0,0,0,0]); }
     of[i] = id;
     const a = acc[id];
     a[0]+=mesh.pos[i*3]; a[1]+=mesh.pos[i*3+1]; a[2]+=mesh.pos[i*3+2];
     a[3]+=mesh.nrm[i*3]; a[4]+=mesh.nrm[i*3+1]; a[5]+=mesh.nrm[i*3+2];
     a[6]+=mesh.col[i*3]; a[7]+=mesh.col[i*3+1]; a[8]+=mesh.col[i*3+2]; a[9]++;
+    a[10]+=mesh.uv[i*2]; a[11]+=mesh.uv[i*2+1];
   }
-  const pos = new Float32Array(acc.length*3), nrm = new Float32Array(acc.length*3), col = new Float32Array(acc.length*3);
+  const pos = new Float32Array(acc.length*3), nrm = new Float32Array(acc.length*3), col = new Float32Array(acc.length*3), uv = new Float32Array(acc.length*2);
   for (let i = 0; i < acc.length; i++) {
     const a = acc[i], c = a[9];
     pos[i*3]=a[0]/c; pos[i*3+1]=a[1]/c; pos[i*3+2]=a[2]/c;
     let l = Math.hypot(a[3], a[4], a[5]) || 1;
     nrm[i*3]=a[3]/l; nrm[i*3+1]=a[4]/l; nrm[i*3+2]=a[5]/l;
     col[i*3]=a[6]/c; col[i*3+1]=a[7]/c; col[i*3+2]=a[8]/c;
+    uv[i*2]=a[10]/c; uv[i*2+1]=a[11]/c;
   }
   const idx = [];
   for (let i = 0; i < mesh.idx.length; i += 3) {
@@ -433,7 +456,7 @@ function lodCluster(mesh, cells) {
     if (nx*nx+ny*ny+nz*nz < 1e-16) continue;
     idx.push(a, b, c);
   }
-  return { pos, nrm, col, idx: Uint32Array.from(idx) };
+  return { pos, nrm, col, uv, idx: Uint32Array.from(idx) };
 }
 
 // pick the clustering that lands closest to the target triangle ratio without
@@ -472,7 +495,7 @@ function normalizeSelfClosing(src) {
 // meshoptimizer's simplifier (MIT) replaces the hand-rolled vertex clustering.
 function compactByIndex(mesh, idx) {
   const map = new Map(), outIdx = new Uint32Array(idx.length);
-  const pos = [], nrm = [], col = [];
+  const pos = [], nrm = [], col = [], uv = [];
   for (let i = 0; i < idx.length; i++) {
     const v = idx[i];
     let w = map.get(v);
@@ -481,10 +504,11 @@ function compactByIndex(mesh, idx) {
       pos.push(mesh.pos[v*3], mesh.pos[v*3+1], mesh.pos[v*3+2]);
       nrm.push(mesh.nrm[v*3], mesh.nrm[v*3+1], mesh.nrm[v*3+2]);
       col.push(mesh.col[v*3], mesh.col[v*3+1], mesh.col[v*3+2]);
+      uv.push(mesh.uv[v*2], mesh.uv[v*2+1]);
     }
     outIdx[i] = w;
   }
-  return { pos: Float32Array.from(pos), nrm: Float32Array.from(nrm), col: Float32Array.from(col), idx: outIdx };
+  return { pos: Float32Array.from(pos), nrm: Float32Array.from(nrm), col: Float32Array.from(col), uv: Float32Array.from(uv), idx: outIdx };
 }
 
 function simplifyLod(mesh, ratio) {
@@ -504,7 +528,7 @@ export function bakeModel(src, opts = {}) {
   if (!model) throw new Error('model source needs an <h-model> root element');
   const name = model.getAttribute('name') || 'model';
   const stats = { parts: 0 };
-  const raw = { pos: [], nrm: [], col: [], idx: [] };
+  const raw = { pos: [], nrm: [], col: [], uv: [], idx: [] };
   walk(model, m4id(), raw, stats);
   if (!raw.idx.length) throw new Error('model has no geometry (use h-box / h-sphere / h-cylinder / h-cone / h-torus)');
 
@@ -516,19 +540,19 @@ export function bakeModel(src, opts = {}) {
   }
 
   const tris = m => m.idx.length / 3;
-  const bytes = m => m.pos.length * 4 * 3 + m.idx.byteLength;
+  const bytes = m => (m.pos.length / 3) * 44 + m.idx.byteLength;
 
   // meshopt codecs: interleaved bytes for encodeVertexBuffer, raw u32 for encodeIndexBuffer
   function interleaved(m) {
-    const n = m.pos.length / 3, f = new Float32Array(n * 9);
+    const n = m.pos.length / 3, f = new Float32Array(n * 11);
     for (let i = 0; i < n; i++) {
-      f.set(m.pos.subarray(i*3, i*3+3), i*9); f.set(m.nrm.subarray(i*3, i*3+3), i*9+3); f.set(m.col.subarray(i*3, i*3+3), i*9+6);
+      f.set(m.pos.subarray(i*3, i*3+3), i*11); f.set(m.nrm.subarray(i*3, i*3+3), i*11+3); f.set(m.col.subarray(i*3, i*3+3), i*11+6); f.set(m.uv.subarray(i*2, i*2+2), i*11+9);
     }
     return new Uint8Array(f.buffer);
   }
   const encoded = lods.map(m => {
     const n = m.pos.length / 3;
-    const vc = MeshoptEncoder.encodeVertexBuffer(interleaved(m), n, 36);
+    const vc = MeshoptEncoder.encodeVertexBuffer(interleaved(m), n, 44);
     const ic = MeshoptEncoder.encodeIndexBuffer(new Uint8Array(m.idx.buffer, m.idx.byteOffset, m.idx.byteLength), m.idx.length, 4);
     return { v: vc, i: ic };
   });
@@ -578,8 +602,8 @@ export function signedVolume(mesh) {
   return v;
 }
 export function decodeEncoded(enc, vertexCount, indexCount) {
-  const vb = new Uint8Array(vertexCount * 36);
-  MeshoptDecoder.decodeVertexBuffer(vb, vertexCount, 36, enc.v);
+  const vb = new Uint8Array(vertexCount * 44);
+  MeshoptDecoder.decodeVertexBuffer(vb, vertexCount, 44, enc.v);
   const ib = new Uint8Array(indexCount * 4);
   MeshoptDecoder.decodeIndexBuffer(ib, indexCount, 4, enc.i);
   return { vb, ib: new Uint32Array(ib.buffer) };

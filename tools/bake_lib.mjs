@@ -61,7 +61,7 @@ export async function bakeFile(path, opts = {}) {
     const report = await evaluate('window.__model.report');
     let mesh = null;
     if (opts.mesh) {
-      const mj = await evaluate('JSON.stringify(window.__model.lods.map(m => ({ pos: Array.from(m.pos), nrm: Array.from(m.nrm), col: Array.from(m.col), idx: Array.from(m.idx) })))');
+      const mj = await evaluate('JSON.stringify(window.__model.lods.map(m => ({ pos: Array.from(m.pos), nrm: Array.from(m.nrm), col: Array.from(m.col), uv: Array.from(m.uv), idx: Array.from(m.idx) })))');
       mesh = JSON.parse(mj);
     }
 

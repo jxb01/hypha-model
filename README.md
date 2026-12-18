@@ -220,3 +220,20 @@ UI 里多了：`自动 LOD` 勾选框、相机距离滑条（0.6–8×）、`mes
 - 服务端 `serve.mjs` 加了 `/exports/` 路由（静态根仍是 app/）
 
 这证明：hypha-model 的产物（GLB + LOD 链）是 three.js 直接吃的标准数据 — 渲染层可以整个交给 three。
+---
+
+## UV（本轮）
+
+烘焙时给所有图元生成 UV（`uv` Float32Array，2 个 float/顶点）：
+
+- box：每面 0–1；sphere：经纬（u=lon/2π, v=lat/π）；cylinder/cone：侧面 u=角度, v=高度，端盖平坦投影；
+- torus：双参数；extrude：端盖 = XZ 包围盒投影，侧壁 = 周长/高度；revolve：u=角度, v=母线；
+- **CSG 结果**：按法线主导轴的 triplanar 投影 + 包围盒归一化。
+
+`weld` 的 key 现在包含 uv → 接缝（经纬 0/2π 等）不再被焊在一起（chest 顶点 2681 → 2779）。
+顶点布局 36 B → **44 B**（pos·nrm·col·uv），meshopt 编码/decode 同步 44 B；
+工作台 shader 读了 `uv`：片元里 8×8 checker → 截图里宝箱表面就是棋盘格（证明 UV 是真的）；
+GLB 导出加了 **TEXCOORD_0**；three demo 里给材质贴了一张 CanvasTexture 棋盘（repeat 4×4）。
+
+⚠️ xatlasjs 0.2.0 的 web bundle 加载后 `window.XAtlas == {}`（Api 没导出，实际不可用），
+所以我没接 xatlas，用了逐图元解析 UV（无需 wasm，bake 没变慢）。以后想用 xatlas 得自己 build 或修 export。
