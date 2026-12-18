@@ -206,3 +206,17 @@ list_models()     ->  models/*.html
 UI 里多了：`自动 LOD` 勾选框、相机距离滑条（0.6–8×）、`meshlet 剔除` 勾选框。
 点 LOD 按钮会取消自动。`window.__modelState()` 可以读 `{lodIndex, autoLod, cullOn, zoom, visibleMeshlets, idxCount, decodeMs}`。
 `node tools/ui_test.mjs` 是这部分的 CDP 回归（自动 LOD 三档、culling 41/70）。
+---
+
+## three.js WebGPURenderer 演示（`three_demo.html`）
+
+`app/three_demo.html` + `app/three_demo.js`：**不用我们自己的渲染器**，把 GLB 喂给 three.js（r187）的
+`WebGPURenderer`。import map 指向 `app/vendor/three/`（three.core.js / three.tsl.js / three.webgpu.js + GLTFLoader / OrbitControls）。
+
+- `tools/export_gltf.mjs` 现在每个模型写 3 个 GLB：`exports/<name>.lod0.glb` / `.lod1.glb` / `.lod2.glb`（`.glb` = lod0）
+- 页面用 `GLTFLoader` 加载三级，组成 `THREE.LOD`（距离 0 / 6 / 12），`OrbitControls` 环绕
+- 实测（headless Edge，RTX 5060）：`backend: WebGPU`, 180 fps, chest 默认视角 lod 1
+- `node tools/three_test.mjs` → CDP 验证：ready，state `{backend:'WebGPU', fps, lod}`，换模型后重新加载
+- 服务端 `serve.mjs` 加了 `/exports/` 路由（静态根仍是 app/）
+
+这证明：hypha-model 的产物（GLB + LOD 链）是 three.js 直接吃的标准数据 — 渲染层可以整个交给 three。

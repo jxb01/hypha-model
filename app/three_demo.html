@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hypha Model · three.js WebGPU</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070b12; color: #e6eaf2; overflow: hidden;
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+  #app { position: fixed; inset: 0; }
+  header { position: fixed; top: 14px; left: 16px; right: 16px; display: flex; gap: 12px; align-items: baseline;
+    flex-wrap: wrap; pointer-events: none; z-index: 5; }
+  h1 { font-size: 18px; margin: 0; }
+  h1 span { color: #4d6bfe; }
+  .sub { color: #8a94a6; font-size: 13px; }
+  .bar { position: fixed; bottom: 14px; left: 16px; display: flex; gap: 8px; flex-wrap: wrap; z-index: 5; }
+  button { background: #121826cc; color: #dbe4f5; border: 1px solid #23304a; border-radius: 8px;
+    padding: 7px 12px; font-size: 13px; cursor: pointer; font-family: inherit; }
+  button.on { border-color: #4d6bfe; background: #1a2440; }
+  #stat { position: fixed; bottom: 16px; right: 16px; font-size: 12.5px; color: #8a94a6; z-index: 5;
+    text-align: right; font-variant-numeric: tabular-nums; }
+  #stat b { color: #5be49b; font-weight: 600; }
+  #link { position: fixed; top: 14px; right: 16px; color: #7f93bd; font-size: 12px; z-index: 6; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.webgpu.js",
+    "three/webgpu": "./vendor/three/three.webgpu.js",
+    "three/tsl": "./vendor/three/three.tsl.js",
+    "three/addons/": "./vendor/three/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app"></div>
+<header>
+  <h1>Hypha <span>·</span> three.js WebGPURenderer</h1>
+  <div class="sub">GLB (POSITION / NORMAL / COLOR_0) → <b>THREE.LOD</b> 三级 · OrbitControls</div>
+</header>
+<a id="link" href="./index.html">← 烘焙台</a>
+<div class="bar" id="bar"></div>
+<div id="stat">booting…</div>
+<script type="module" src="./three_demo.js"></script>
+</body>
+</html>

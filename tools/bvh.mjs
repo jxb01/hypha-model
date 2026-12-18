@@ -9,7 +9,7 @@ const path = process.argv[2];
 if (!path) { console.error('usage: node tools/bvh.mjs <model.html>'); process.exit(2); }
 const r = await bakeFile(path, { mesh: true });
 if (!r.ok) { console.error(r.error); process.exit(1); }
-const m = r.mesh;
+const m = r.mesh[0];
 const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(m.pos), 3));
 geo.setIndex(new THREE.BufferAttribute(new Uint32Array(m.idx), 1));

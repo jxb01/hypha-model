@@ -9,6 +9,7 @@ http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x');
     let p = path.join(dir, decodeURIComponent(u.pathname));
     if (u.pathname === '/') p = path.join(dir, 'index.html');
+    if (u.pathname.startsWith('/exports/')) p = path.join(dir, '..', decodeURIComponent(u.pathname.slice(1)));
     const b = await readFile(p);
     res.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' });
     res.end(b);
