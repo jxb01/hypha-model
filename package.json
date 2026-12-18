@@ -1,0 +1,14 @@
+{
+  "name": "hypha-model",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "serve": "node tools/serve.mjs app 8140",
+    "probe": "node tools/model_probe.mjs http://127.0.0.1:8140/index.html"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}
