@@ -47,10 +47,14 @@ if (st && st.ready) {
   const shot = await send('Page.captureScreenshot', { format: 'png' });
   if (shot.result && shot.result.data) { writeFileSync(new URL('../_model_shot.png', import.meta.url), Buffer.from(shot.result.data, 'base64')); console.log('screenshot saved'); }
   // cycle samples
-  for (const name of ['tree', 'sword', 'fence']) {
+  for (const name of ['tree', 'sword', 'fence', 'vase', 'star']) {
     const r = await evaluate("document.getElementById('sample').value='" + name + "'; document.getElementById('sample').dispatchEvent(new Event('change'))");
     await sleep(800);
-    console.log(name, JSON.stringify(await evaluate('window.__model.report.lodTris')));
+    console.log(name, JSON.stringify(await evaluate('window.__model.report.lodTris')), 'vol', await evaluate('import("./models_bake.js").then(m => +m.signedVolume(window.__model.lods[0]).toFixed(4))'));
+    if (name === 'vase' || name === 'star') {
+      const sh = await send('Page.captureScreenshot', { format: 'png' });
+      if (sh.result && sh.result.data) writeFileSync(new URL('../_' + name + '_shot.png', import.meta.url), Buffer.from(sh.result.data, 'base64'));
+    }
   }
 }
 const errs = events.filter(e => e.method === 'Runtime.exceptionThrown').map(e => JSON.stringify(e.params).slice(0, 300));

@@ -152,6 +152,107 @@ function geoTorus(R, r, segU = 28, segV = 14) {
   return g;
 }
 
+// ---- polygons: ear clipping + extrusion + lathe ----------------------------
+function pairs(s) {
+  const t = String(s || '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
+  const out = [];
+  for (let i = 0; i + 1 < t.length; i += 2) out.push([t[i], t[i + 1]]);
+  return out;
+}
+function area2(pts) {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length];
+    a += p[0] * q[1] - q[0] * p[1];
+  }
+  return a / 2;
+}
+function triArea2(a, b, c) { return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]); }
+function pointInTri(p, a, b, c) {
+  const d1 = triArea2(a, b, p), d2 = triArea2(b, c, p), d3 = triArea2(c, a, p);
+  const neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+  return !(neg && pos);
+}
+function triangulate2D(pts) {
+  const n = pts.length;
+  const idx = [...Array(n).keys()];
+  const tris = [];
+  let guard = 0;
+  while (idx.length > 3 && guard++ < 5000) {
+    let found = false;
+    for (let k = 0; k < idx.length; k++) {
+      const i0 = idx[(k - 1 + idx.length) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length];
+      const a = pts[i0], b = pts[i1], c = pts[i2];
+      if (triArea2(a, b, c) <= 1e-12) continue;
+      let inside = false;
+      for (const j of idx) {
+        if (j === i0 || j === i1 || j === i2) continue;
+        if (pointInTri(pts[j], a, b, c)) { inside = true; break; }
+      }
+      if (inside) continue;
+      tris.push([i0, i1, i2]);
+      idx.splice(k, 1);
+      found = true;
+      break;
+    }
+    if (!found) break;
+  }
+  if (idx.length === 3) tris.push([idx[0], idx[1], idx[2]]);
+  return tris;
+}
+
+// h-extrude: points are (x,z) pairs, extruded along Y by depth (centred).
+function geoExtrude(points, depth) {
+  let pts = points.slice();
+  if (area2(pts) < 0) pts.reverse();
+  const tris = triangulate2D(pts);
+  const h = depth / 2;
+  const g = { pos: [], nrm: [], idx: [] };
+  // caps: CCW in (x,z) => normal -Y (bottom); the top is the same ring reversed.
+  for (const [i0, i1, i2] of tris) {
+    const a = pts[i0], b = pts[i1], c = pts[i2];
+    const bot = g.pos.length / 3;
+    g.pos.push(a[0], -h, a[1], b[0], -h, b[1], c[0], -h, c[1]);
+    g.nrm.push(0, -1, 0, 0, -1, 0, 0, -1, 0);
+    g.idx.push(bot, bot + 1, bot + 2);
+    const top = g.pos.length / 3;
+    g.pos.push(a[0], h, a[1], b[0], h, b[1], c[0], h, c[1]);
+    g.nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+    g.idx.push(top, top + 2, top + 1);
+  }
+  // side walls
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const l = Math.hypot(dx, dz) || 1;
+    const nx = dz / l, nz = -dx / l;
+    const base = g.pos.length / 3;
+    g.pos.push(a[0], -h, a[1],  b[0], -h, b[1],  b[0], h, b[1],  a[0], h, a[1]);
+    g.nrm.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
+    g.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  }
+  return g;
+}
+
+// h-revolve: profile is (r,y) pairs, rotated around the Y axis.
+function geoRevolve(prof, seg = 24) {
+  const g = { pos: [], nrm: [], idx: [] };
+  for (let i = 0; i < prof.length - 1; i++) {
+    const r0 = prof[i][0], y0 = prof[i][1], r1 = prof[i+1][0], y1 = prof[i+1][1];
+    const dr = r1 - r0, dy = y1 - y0;
+    const l = Math.hypot(dr, dy) || 1;
+    const nr = dy / l, ny = -dr / l;
+    for (let j = 0; j < seg; j++) {
+      const a0 = 2 * Math.PI * j / seg, a1 = 2 * Math.PI * (j + 1) / seg;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const b = g.pos.length / 3;
+      g.pos.push(r0*c0,y0,r0*s0, r0*c1,y0,r0*s1, r1*c1,y1,r1*s1, r1*c0,y1,r1*s0);
+      g.nrm.push(nr*c0,ny,nr*s0, nr*c1,ny,nr*s1, nr*c1,ny,nr*s1, nr*c0,ny,nr*s0);
+      g.idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
+    }
+  }
+  return g;
+}
 // ---- walk the <h-model> tree ----------------------------------------------
 function localMatrix(el) {
   const x = num(el.getAttribute('x'), 0), y = num(el.getAttribute('y'), 0), z = num(el.getAttribute('z'), 0);
@@ -194,6 +295,8 @@ function walk(el, parent, mesh, stats) {
     else if (tag === 'h-cylinder') g = geoCylinder(num(child.getAttribute('radius'), 0.3), num(child.getAttribute('height'), 1));
     else if (tag === 'h-cone') g = geoCone(num(child.getAttribute('radius'), 0.3), num(child.getAttribute('height'), 1));
     else if (tag === 'h-torus') g = geoTorus(num(child.getAttribute('R'), 0.5), num(child.getAttribute('r'), 0.15));
+    else if (tag === 'h-extrude') g = geoExtrude(pairs(child.getAttribute('points')), num(child.getAttribute('depth'), 0.2));
+    else if (tag === 'h-revolve') g = geoRevolve(pairs(child.getAttribute('profile')), Math.max(3, Math.round(num(child.getAttribute('seg'), 24))));
     if (g) { emit(mesh, g, m, color); stats.parts++; }
     if (child.children.length) walk(child, m, mesh, stats);
   }

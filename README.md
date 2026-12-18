@@ -46,10 +46,14 @@ npm run dev
 | `h-cylinder` | `radius`, `height` |
 | `h-cone` | `radius`, `height` |
 | `h-torus` | `R`, `r` |
+| `h-extrude` | `points="x z x z …"`（多边形轮廓，XZ 平面）, `depth`（沿 Y 挤出）|
+| `h-revolve` | `profile="r y r y …"`（母线，绕 Y 轴旋转）, `seg`（分段数）|
 | `h-instances` | `count="nx ny nz"`, `step="x y z"` |
 
 任何元素都可以带：`x y z`（平移）、`rx ry rz`（角度）、`sx sy sz` / `scale`、`color="#rrggbb"`。
-嵌套元素继承变换。示例模型在 `app/models/`：crate、tree、sword、fence。
+嵌套元素继承变换。示例模型在 `app/models/`：crate、tree、sword、fence、vase（revolve）、star（extrude）。
+
+`h-extrude` 用耳切法三角化任意简单多边形（自动定向）；`h-revolve` 按母线法线算平滑着色。
 
 ## bake → optimize
 
@@ -67,6 +71,8 @@ crate   source 120 tris → 240 verts, 9.8 KB · LOD 120 → 76 → 60 · bake 1
 tree    LOD 3152 → 2000 → 556
 sword   LOD 912 → 148 → 148
 fence   LOD 72 → 56 → 8
+vase    revolve 448 tris · LOD 448 → 304 → 104
+star    extrude  36 tris · LOD 36 → 16 → 16
 ```
 
 ## 页面怎么用
