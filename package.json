@@ -10,5 +10,9 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"
+  },
+  "dependencies": {
+    "earcut": "^3.2.5",
+    "meshoptimizer": "^1.3.0"
   }
 }

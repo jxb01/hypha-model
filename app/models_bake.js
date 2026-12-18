@@ -1,3 +1,8 @@
+import earcut from './vendor/earcut.js';
+import { MeshoptSimplifier } from './vendor/meshopt_simplifier.js';
+
+await MeshoptSimplifier.ready;
+
 // models_bake.js — 'model as HTML': parse <h-model>, build geometry, optimize, report.
 // Pure JS, no dependencies. Runs in the browser (DOMParser) or a worker.
 
@@ -173,34 +178,19 @@ function pointInTri(p, a, b, c) {
   const neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
   return !(neg && pos);
 }
+// earcut (mapbox, ISC) does the polygon triangulation now — handles concave shapes and holes.
 function triangulate2D(pts) {
-  const n = pts.length;
-  const idx = [...Array(n).keys()];
+  const flat = new Float64Array(pts.length * 2);
+  for (let i = 0; i < pts.length; i++) { flat[i * 2] = pts[i][0]; flat[i * 2 + 1] = pts[i][1]; }
+  const idx = earcut(flat);
   const tris = [];
-  let guard = 0;
-  while (idx.length > 3 && guard++ < 5000) {
-    let found = false;
-    for (let k = 0; k < idx.length; k++) {
-      const i0 = idx[(k - 1 + idx.length) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length];
-      const a = pts[i0], b = pts[i1], c = pts[i2];
-      if (triArea2(a, b, c) <= 1e-12) continue;
-      let inside = false;
-      for (const j of idx) {
-        if (j === i0 || j === i1 || j === i2) continue;
-        if (pointInTri(pts[j], a, b, c)) { inside = true; break; }
-      }
-      if (inside) continue;
-      tris.push([i0, i1, i2]);
-      idx.splice(k, 1);
-      found = true;
-      break;
-    }
-    if (!found) break;
+  for (let i = 0; i < idx.length; i += 3) {
+    let a = idx[i], b = idx[i + 1], c = idx[i + 2];
+    if (triArea2(pts[a], pts[b], pts[c]) < 0) { const t = b; b = c; c = t; }
+    tris.push([a, b, c]);
   }
-  if (idx.length === 3) tris.push([idx[0], idx[1], idx[2]]);
   return tris;
 }
-
 // h-extrude: points are (x,z) pairs, extruded along Y by depth (centred).
 function geoExtrude(points, depth) {
   let pts = points.slice();
@@ -402,6 +392,34 @@ function normalizeSelfClosing(src) {
     '<h-' + tag + attrs + '></h-' + tag + '>');
 }
 
+// meshoptimizer's simplifier (MIT) replaces the hand-rolled vertex clustering.
+function compactByIndex(mesh, idx) {
+  const map = new Map(), outIdx = new Uint32Array(idx.length);
+  const pos = [], nrm = [], col = [];
+  for (let i = 0; i < idx.length; i++) {
+    const v = idx[i];
+    let w = map.get(v);
+    if (w === undefined) {
+      w = pos.length / 3; map.set(v, w);
+      pos.push(mesh.pos[v*3], mesh.pos[v*3+1], mesh.pos[v*3+2]);
+      nrm.push(mesh.nrm[v*3], mesh.nrm[v*3+1], mesh.nrm[v*3+2]);
+      col.push(mesh.col[v*3], mesh.col[v*3+1], mesh.col[v*3+2]);
+    }
+    outIdx[i] = w;
+  }
+  return { pos: Float32Array.from(pos), nrm: Float32Array.from(nrm), col: Float32Array.from(col), idx: outIdx };
+}
+
+function simplifyLod(mesh, ratio) {
+  const base = mesh.idx.length / 3;
+  const target = Math.max(3, Math.floor(base * ratio) * 3);
+  try {
+    const [idx] = MeshoptSimplifier.simplify(mesh.idx, mesh.pos, 3, target, 0.05, []);
+    if (idx && idx.length > 0 && idx.length < mesh.idx.length) return compactByIndex(mesh, idx);
+  } catch (e) { /* fall through */ }
+  return null;
+}
+
 export function bakeModel(src, opts = {}) {
   const t0 = performance.now();
   const doc = new DOMParser().parseFromString(normalizeSelfClosing(src), 'text/html');
@@ -416,7 +434,7 @@ export function bakeModel(src, opts = {}) {
   const welded = weld(raw);
   const lods = [welded];
   for (const target of [0.55, 0.22]) {
-    const m = pickLod(welded, target);
+    const m = simplifyLod(welded, target) || pickLod(welded, target);
     lods.push(m || welded);
   }
 

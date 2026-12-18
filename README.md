@@ -154,3 +154,31 @@ list_models()     ->  models/*.html
 
 `.mcp.json` 里用的是相对仓库：`node tools/mcp.mjs` —— 所以 host 要在本目录启动，
 或者把 `tools/mcp.mjs` 换成绝对路径。
+---
+
+## 开源依赖（能用就不手搓）
+
+| 部件 | 库 | 许可证 | 状态 |
+|---|---|---|---|
+| 多边形三角化（extrude 顶底盖） | **earcut 3.2.5** | ISC | ✅ 已接入 `app/vendor/earcut.js`（替换手搓耳切） |
+| 网格简化 / LOD | **meshoptimizer** MeshoptSimplifier 1.3.0 | MIT | ✅ 已接入 `app/vendor/meshopt_simplifier.js`（手搓的 vertex clustering 只作回退） |
+| 顶点/索引压缩 | meshoptimizer MeshoptEncoder | MIT | 有，未接 |
+| BVH / 射线拾取 | three-mesh-bvh 0.10.1 | MIT | 有，未接 |
+| 布尔 / CSG | manifold-3d 4.0.0 | Apache-2.0 | 有，未接 |
+| glTF 导出 | @gltf-transform/core 4.5.1 | MIT | 有，未接 |
+| meshlet / 视锥 | meshoptimizer clusterizer | MIT | 有，未接 |
+
+### 换掉之后（同一台机、headless Edge）
+
+| 模型 | LOD1 之前 → 之后 | LOD2 之前 → 之后 | bake ms 之前 → 之后 |
+|---|---|---|---|
+| tree | 2000 → **1733** | 556 → **693** | 63.1 → **13.7** |
+| sword | 148 → **501** | 148 → **200** | 4.7 → 4.1 |
+| vase | 304 → **224** | 104 → **98** | 11.3 → **2.0** |
+| chest | 1248 → **2335** | 1026 → **933** | 20.3 → **15.3** |
+| crate / star / fence | 不变（见下） | 不变 | ~2–6 ms |
+
+**为什么数字变大了还更好**：以前的顶点聚类会「过冲」——chest 目标是 55%，它直接砍到 29%（1248），
+细长件直接烂掉（sword 912→148）。meshoptimizer 的二次误差简化精确停在目标（chest 2335 = 55%），
+所以同样目标下**质量好得多、三角形更多**。对全平面拼接的盒子类网格（crate/star/fence）
+它有接缝简化不动，然后回退到手搓聚类（数字不变）。
