@@ -1,5 +1,5 @@
 {
   "mcpServers": {
-    "hypha-model": { "command": "node", "args": ["../tools/mcp.mjs"] }
+    "hypha-model": { "command": "node", "args": ["tools/mcp.mjs"] }
   }
 }
