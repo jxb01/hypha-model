@@ -59,6 +59,11 @@ export async function bakeFile(path, opts = {}) {
       return { ok: false, error: st.report, report: null, shot: null };
     }
     const report = await evaluate('window.__model.report');
+    let mesh = null;
+    if (opts.mesh) {
+      const mj = await evaluate('JSON.stringify({ pos: Array.from(window.__model.lods[0].pos), nrm: Array.from(window.__model.lods[0].nrm), col: Array.from(window.__model.lods[0].col), idx: Array.from(window.__model.lods[0].idx) })');
+      mesh = JSON.parse(mj);
+    }
 
     // screenshot the canvas only (clean view of the model)
     const rect = await evaluate('(() => { const r = document.querySelector("canvas").getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()');
@@ -69,7 +74,7 @@ export async function bakeFile(path, opts = {}) {
     const shotPath = join(shotsDir, name + '.png');
     if (shot.result && shot.result.data) writeFileSync(shotPath, Buffer.from(shot.result.data, 'base64'));
     ws.close();
-    return { ok: true, error: null, report, shot: shotPath };
+    return { ok: true, error: null, report, shot: shotPath, mesh };
   } finally {
     try { child.kill(); } catch {}
     if (serverProc) { try { serverProc.kill(); } catch {} serverProc = null; }

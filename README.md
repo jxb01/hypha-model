@@ -162,11 +162,11 @@ list_models()     ->  models/*.html
 |---|---|---|---|
 | 多边形三角化（extrude 顶底盖） | **earcut 3.2.5** | ISC | ✅ 已接入 `app/vendor/earcut.js`（替换手搓耳切） |
 | 网格简化 / LOD | **meshoptimizer** MeshoptSimplifier 1.3.0 | MIT | ✅ 已接入 `app/vendor/meshopt_simplifier.js`（手搓的 vertex clustering 只作回退） |
-| 顶点/索引压缩 | meshoptimizer MeshoptEncoder | MIT | 有，未接 |
-| BVH / 射线拾取 | three-mesh-bvh 0.10.1 | MIT | 有，未接 |
-| 布尔 / CSG | manifold-3d 4.0.0 | Apache-2.0 | 有，未接 |
-| glTF 导出 | @gltf-transform/core 4.5.1 | MIT | 有，未接 |
-| meshlet / 视锥 | meshoptimizer clusterizer | MIT | 有，未接 |
+| 顶点/索引压缩 | meshoptimizer MeshoptEncoder + Decoder | MIT | ✅ 已接入 — report.compressed |
+| BVH / 射线拾取 | three-mesh-bvh 0.10.1 | MIT | ✅ 已接入 — `tools/bvh.mjs` |
+| 布尔 / CSG | manifold-3d 4.0.0 | Apache-2.0 | ✅ 已接入 — `<h-subtract>` / `<h-union>` / `<h-intersect>` |
+| glTF 导出 | @gltf-transform/core 4.5.1 | MIT | ✅ 已接入 — `tools/export_gltf.mjs` |
+| meshlet / 视锥 | meshoptimizer MeshoptClusterizer | MIT | ✅ 已接入 — report.meshlets |
 
 ### 换掉之后（同一台机、headless Edge）
 
@@ -182,3 +182,14 @@ list_models()     ->  models/*.html
 细长件直接烂掉（sword 912→148）。meshoptimizer 的二次误差简化精确停在目标（chest 2335 = 55%），
 所以同样目标下**质量好得多、三角形更多**。对全平面拼接的盒子类网格（crate/star/fence）
 它有接缝简化不动，然后回退到手搓聚类（数字不变）。
+### 这些接入的实测结果
+
+- **压缩**：chest 147,492 B → **44,632 B**（3.3×），LOD1/LOD2 同压缩；crate 10,080 → 1,662 B（6×）。
+  `report.compressed` 是每个 LOD 的 `encodeVertexBuffer` + `encodeIndexBuffer` 后字节数。
+- **meshlet**：chest 4248 tris → **70 个 meshlet**（max 64 verts / 64 tris），report.meshlets。
+- **CSG**：`app/models/pipe.html` ＝ 外圆柱 − 内圆柱 → 空心管（manifold-3d，160 tris，bake 14 ms）。
+  写法：`<h-subtract color="…"><h-cylinder …/><h-cylinder …/></h-subtract>`（第一个孩子是基体，其余是操作数；
+  子元素变换照常生效；结果用容器的 color，法线按面积加权重算）。union / intersect 同理。
+- **BVH**：chest 4248 tris → build **8.4 ms**，一条射线打中 6 次（first distance 11.3128, faceIndex 2088）。
+  `node tools/bvh.mjs app/models/chest.html`
+- **glTF**：`node tools/export_gltf.mjs app/models/chest.html` → `exports/chest.glb`（148 KB，POSITION/NORMAL/COLOR_0 + indices）。

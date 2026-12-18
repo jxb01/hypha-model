@@ -36,6 +36,7 @@ and exits non-zero. After a successful bake, **look at the screenshot** — that
 | `h-extrude` | `points="x z x z …"`, `depth` | simple polygon in XZ, extruded along Y |
 | `h-revolve` | `profile="r y r y …"`, `seg` | profile revolved around Y (lathe) |
 | `h-instances` | `count="nx ny nz"`, `step="x y z"` | repeat children on a grid |
+| `h-subtract` / `h-union` / `h-intersect` | children: first = base, rest = operands | CSG boolean (manifold-3d). Result gets the container's `color`, normals recomputed |
 
 Any element: `x y z` translate · `rx ry rz` rotate in degrees · `sx sy sz` / `scale` ·
 `color="#rrggbb"` (or `"r g b"`). Children inherit the transform. Close your tags —
@@ -56,7 +57,7 @@ visual one. A run that only reads the report is flying blind — look at the ima
 ## Examples
 
 `app/models/chest.html` (28 parts, the biggest), `tree.html`, `vase.html` (revolve),
-`star.html` (extrude), `sword.html`, `crate.html`, `fence.html` (instances). Copy shapes from them.
+`star.html` (extrude), `sword.html`, `crate.html`, `fence.html` (instances), `pipe.html` (CSG subtract). Copy shapes from them.
 
 ## Tips
 

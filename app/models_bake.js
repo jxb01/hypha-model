@@ -1,7 +1,16 @@
 import earcut from './vendor/earcut.js';
 import { MeshoptSimplifier } from './vendor/meshopt_simplifier.js';
+import { MeshoptEncoder } from './vendor/meshopt_encoder.js';
+import { MeshoptDecoder } from './vendor/meshopt_decoder.mjs';
+import { MeshoptClusterizer } from './vendor/meshopt_clusterizer.js';
+import ManifoldModule from './vendor/manifold.js';
 
 await MeshoptSimplifier.ready;
+await MeshoptEncoder.ready;
+await MeshoptDecoder.ready;
+await MeshoptClusterizer.ready;
+const manifold = await ManifoldModule();
+manifold.setup();
 
 // models_bake.js — 'model as HTML': parse <h-model>, build geometry, optimize, report.
 // Pure JS, no dependencies. Runs in the browser (DOMParser) or a worker.
@@ -265,6 +274,55 @@ function emit(mesh, g, m, color) {
   for (let i = 0; i < g.idx.length; i++) mesh.idx.push(base + g.idx[i]);
 }
 
+// ---- CSG via manifold-3d (Apache-2.0) -------------------------------------
+// manifold needs a watertight, position-welded topology: drop degenerate tris,
+// merge vertices by position (normals/colors are rebuilt afterwards).
+function posWeld(raw) {
+  const map = new Map(), outPos = [], remap = new Uint32Array(raw.pos.length / 3);
+  for (let i = 0; i < remap.length; i++) {
+    const k = Math.round(raw.pos[i*3]*1e5) + ',' + Math.round(raw.pos[i*3+1]*1e5) + ',' + Math.round(raw.pos[i*3+2]*1e5);
+    let w = map.get(k);
+    if (w === undefined) { w = outPos.length / 3; map.set(k, w); outPos.push(raw.pos[i*3], raw.pos[i*3+1], raw.pos[i*3+2]); }
+    remap[i] = w;
+  }
+  const idx = [];
+  for (let i = 0; i < raw.idx.length; i += 3) {
+    const a = remap[raw.idx[i]], b = remap[raw.idx[i+1]], c = remap[raw.idx[i+2]];
+    if (a === b || b === c || a === c) continue;
+    idx.push(a, b, c);
+  }
+  return { pos: Float32Array.from(outPos), idx: Uint32Array.from(idx) };
+}
+
+function toManifold(raw) {
+  const pw = posWeld(raw);
+  if (!pw.idx.length) throw new Error('CSG child has no solid geometry');
+  return new manifold.Manifold({ numProp: 3, vertProperties: pw.pos, triVerts: pw.idx });
+}
+
+function appendManifoldMesh(out, mm, color) {
+  const np = mm.numProp, vp = mm.vertProperties;
+  const n = vp.length / np, tv = mm.triVerts;
+  const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { pos[i*3] = vp[i*np]; pos[i*3+1] = vp[i*np+1]; pos[i*3+2] = vp[i*np+2]; }
+  // area-weighted vertex normals from the boolean result
+  for (let t = 0; t < tv.length; t += 3) {
+    const a = tv[t]*3, b = tv[t+1]*3, c = tv[t+2]*3;
+    const ux = pos[b]-pos[a], uy = pos[b+1]-pos[a+1], uz = pos[b+2]-pos[a+2];
+    const vx = pos[c]-pos[a], vy = pos[c+1]-pos[a+1], vz = pos[c+2]-pos[a+2];
+    const nx = uy*vz-uz*vy, ny = uz*vx-ux*vz, nz = ux*vy-uy*vx;
+    for (const q of [a, b, c]) { nrm[q] += nx; nrm[q+1] += ny; nrm[q+2] += nz; }
+  }
+  for (let i = 0; i < n; i++) {
+    const l = Math.hypot(nrm[i*3], nrm[i*3+1], nrm[i*3+2]) || 1;
+    nrm[i*3] /= l; nrm[i*3+1] /= l; nrm[i*3+2] /= l;
+    col[i*3] = color[0]; col[i*3+1] = color[1]; col[i*3+2] = color[2];
+  }
+  const base = out.pos.length / 3;
+  for (let i = 0; i < pos.length; i++) { out.pos.push(pos[i]); out.nrm.push(nrm[i]); out.col.push(col[i]); }
+  for (let i = 0; i < tv.length; i++) out.idx.push(base + tv[i]);
+}
+
 function walk(el, parent, mesh, stats) {
   for (const child of el.children) {
     const tag = child.tagName.toLowerCase();
@@ -279,6 +337,25 @@ function walk(el, parent, mesh, stats) {
     }
     const m = m4mul(parent, localMatrix(child));
     const color = parseColor(child.getAttribute('color'), [0.72, 0.72, 0.72]);
+    if (tag === 'h-subtract' || tag === 'h-union' || tag === 'h-intersect') {
+      if (!child.children.length) throw new Error(tag + ' needs children (first = base)');
+      const mans = [];
+      for (const c of child.children) {
+        const tmp = { pos: [], nrm: [], col: [], idx: [] };
+        walk({ children: [c] }, m, tmp, stats);
+        if (tmp.idx.length) mans.push(toManifold(tmp));
+      }
+      if (!mans.length) throw new Error(tag + ' has no solid children');
+      let res = mans[0];
+      for (let i = 1; i < mans.length; i++) {
+        if (tag === 'h-union') res = res.add(mans[i]);
+        else if (tag === 'h-subtract') res = res.subtract(mans[i]);
+        else res = res.intersect(mans[i]);
+      }
+      appendManifoldMesh(mesh, res.getMesh(), color);
+      stats.parts++;
+      continue;
+    }
     let g = null;
     if (tag === 'h-box') { const a = v3(child.getAttribute('size'), [1,1,1]); g = geoBox(a[0], a[1], a[2]); }
     else if (tag === 'h-sphere') g = geoSphere(num(child.getAttribute('radius'), 0.5));
@@ -440,6 +517,27 @@ export function bakeModel(src, opts = {}) {
 
   const tris = m => m.idx.length / 3;
   const bytes = m => m.pos.length * 4 * 3 + m.idx.byteLength;
+
+  // meshopt codecs: interleaved bytes for encodeVertexBuffer, raw u32 for encodeIndexBuffer
+  function interleaved(m) {
+    const n = m.pos.length / 3, f = new Float32Array(n * 9);
+    for (let i = 0; i < n; i++) {
+      f.set(m.pos.subarray(i*3, i*3+3), i*9); f.set(m.nrm.subarray(i*3, i*3+3), i*9+3); f.set(m.col.subarray(i*3, i*3+3), i*9+6);
+    }
+    return new Uint8Array(f.buffer);
+  }
+  const compressed = lods.map(m => {
+    const n = m.pos.length / 3;
+    const vc = MeshoptEncoder.encodeVertexBuffer(interleaved(m), n, 36);
+    const ic = MeshoptEncoder.encodeIndexBuffer(new Uint8Array(m.idx.buffer, m.idx.byteOffset, m.idx.byteLength), m.idx.length, 4);
+    return vc.byteLength + ic.byteLength;
+  });
+  let meshlets = 0;
+  try {
+    const mb = MeshoptClusterizer.buildMeshlets(lods[0].idx, lods[0].pos, 3, 64, 64, 0);
+    meshlets = mb.meshletCount;
+  } catch (e) { /* not fatal */ }
+
   const report = {
     name,
     parts: stats.parts,
@@ -449,6 +547,8 @@ export function bakeModel(src, opts = {}) {
     lodTris: lods.map(tris),
     lodVerts: lods.map(m => m.pos.length / 3),
     bytes: lods.map(bytes),
+    compressed: compressed,
+    meshlets: meshlets,
     aabb: aabbOf(welded),
     ms: +(performance.now() - t0).toFixed(2),
   };
