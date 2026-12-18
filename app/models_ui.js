@@ -13,6 +13,7 @@ let vb = null, ib = null, idxCount = 0;
 let currentBaked = null;
 let lodIndex = 0;
 let angle = 0.7;
+let cam = { cx: 0, cy: 0.55, cz: 0, dist: 2.7 };
 
 const SHADER = `
 struct U { viewProj: mat4x4<f32>, light: vec4<f32>, eye: vec4<f32> };
@@ -166,9 +167,13 @@ function doBake(src) {
     showReport(b);
     window.__model = b;
     document.title = 'model:' + b.name;
+    const mn = b.report.aabb.min, mx = b.report.aabb.max;
+    cam.cx = (mn[0] + mx[0]) / 2; cam.cy = (mn[1] + mx[1]) / 2; cam.cz = (mn[2] + mx[2]) / 2;
+    cam.dist = Math.max(1.2, Math.max(mx[0]-mn[0], mx[1]-mn[1], mx[2]-mn[2]) * 1.7);
   } catch (e) {
     reportEl.textContent = '烘焙失败: ' + (e && e.message ? e.message : e);
     statusEl.textContent = 'error';
+    document.title = 'error';
   }
 }
 
@@ -189,8 +194,8 @@ function refreshSaved(select) {
 
 function frame(t) {
   angle += 0.005;
-  const eye = [Math.sin(angle) * 2.7, 1.8, Math.cos(angle) * 2.7];
-  const view = lookAt(eye, [0, 0.55, 0], [0, 1, 0]);
+  const eye = [cam.cx + Math.sin(angle) * cam.dist, cam.cy + cam.dist * 0.35, cam.cz + Math.cos(angle) * cam.dist];
+  const view = lookAt(eye, [cam.cx, cam.cy, cam.cz], [0, 1, 0]);
   const proj = perspective(50 * Math.PI / 180, canvas.width / canvas.height, 0.05, 50);
   const vp = mul4(proj, view);
   const u = new Float32Array(24);
@@ -246,8 +251,11 @@ async function main() {
     doBake(srcEl.value);
   });
   refreshSaved();
-  const r = await fetch('./models/crate.html');
+  const q = new URLSearchParams(location.search).get('model');
+  const first = q ? './models/' + q + '.html' : './models/crate.html';
+  const r = await fetch(first);
   srcEl.value = await r.text();
+  if (q) sampleEl.value = q;
   doBake(srcEl.value);
   requestAnimationFrame(frame);
   window.__modelsReady = true;

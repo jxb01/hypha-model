@@ -45,7 +45,7 @@ npm run dev
 | `h-sphere` | `radius` |
 | `h-cylinder` | `radius`, `height` |
 | `h-cone` | `radius`, `height` |
-| `h-torus` | `R`, `r` |
+| `h-torus` | `radius`, `tube`（HTML 属性名不分大小写，所以不用 R/r）|
 | `h-extrude` | `points="x z x z …"`（多边形轮廓，XZ 平面）, `depth`（沿 Y 挤出）|
 | `h-revolve` | `profile="r y r y …"`（母线，绕 Y 轴旋转）, `seg`（分段数）|
 | `h-instances` | `count="nx ny nz"`, `step="x y z"` |
@@ -104,3 +104,24 @@ src-tauri/            Tauri 2 壳（frontendDist = ../app，host_info 命令）
 
 GPU 运行时：[hypha](https://github.com/jxb01/hypha)（字节码解释器 / 热更新内核 / WebGPU 演示）。
 本仓库只放「模型」这一层。
+---
+
+## AI 生成（gen_model.mjs）
+
+```bash
+node tools/gen_model.mjs "一个木制的宝箱，带金属包边和锁扣" --name chest --key-file ../hypha/.deepseek_key
+```
+
+一句话 → DeepSeek（deepseek-chat）按系统提示里的格式表写 `<h-model>` → headless Edge 里烘焙 →
+**失败就把烘焙报错发回给模型重试**（`--iters`，默认 3）→ 成功写 `app/models/<name>.html` + `docs/gen-<name>.png`。
+
+第一个跑通的例子 `chest`（28 parts，4248 tris → LOD 1248 → 1026，bake 38 ms）在 `app/models/chest.html`，
+截图 `docs/gen-chest.png`。
+
+闭环里修掉的两个真问题：
+
+- HTML 属性名不分大小写：`h-torus` 的 `R` / `r` 会撞 → 改成 `radius` / `tube`
+- `DOMParser('text/html')` 不认识自定义元素的 `<h-box/>` 自闭合写法（后面的兄弟会变成它的子元素，
+  变换层层叠加）→ 烘焙前把自闭合 `h-*` 标签规范化成成对标签
+
+另外：相机按报告里的 AABB 自动取景（之前宝箱 3 个单位宽，相机只有 2.7 距离，直接贴脸）。

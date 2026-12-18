@@ -294,7 +294,8 @@ function walk(el, parent, mesh, stats) {
     else if (tag === 'h-sphere') g = geoSphere(num(child.getAttribute('radius'), 0.5));
     else if (tag === 'h-cylinder') g = geoCylinder(num(child.getAttribute('radius'), 0.3), num(child.getAttribute('height'), 1));
     else if (tag === 'h-cone') g = geoCone(num(child.getAttribute('radius'), 0.3), num(child.getAttribute('height'), 1));
-    else if (tag === 'h-torus') g = geoTorus(num(child.getAttribute('R'), 0.5), num(child.getAttribute('r'), 0.15));
+    // NB: HTML lowercases attribute names, so R/r would collide: use radius/tube.
+    else if (tag === 'h-torus') g = geoTorus(num(child.getAttribute('radius'), 0.5), num(child.getAttribute('tube'), 0.15));
     else if (tag === 'h-extrude') g = geoExtrude(pairs(child.getAttribute('points')), num(child.getAttribute('depth'), 0.2));
     else if (tag === 'h-revolve') g = geoRevolve(pairs(child.getAttribute('profile')), Math.max(3, Math.round(num(child.getAttribute('seg'), 24))));
     if (g) { emit(mesh, g, m, color); stats.parts++; }
@@ -393,9 +394,17 @@ function aabbOf(mesh) {
   return { min: mn, max: mx };
 }
 
+// DOMParser('text/html') does NOT treat <h-box .../> as self-closing (that is only
+// true for foreign elements). Left as-is, every following sibling becomes a child
+// of the box and transforms accumulate. Rewrite self-closing h-tags to a pair.
+function normalizeSelfClosing(src) {
+  return src.replace(/<h-([a-z0-9-]+)((?:[^<>"']|"[^"]*"|'[^']*')*?)\/>/gi, (m, tag, attrs) =>
+    '<h-' + tag + attrs + '></h-' + tag + '>');
+}
+
 export function bakeModel(src, opts = {}) {
   const t0 = performance.now();
-  const doc = new DOMParser().parseFromString(src, 'text/html');
+  const doc = new DOMParser().parseFromString(normalizeSelfClosing(src), 'text/html');
   const model = doc.querySelector('h-model');
   if (!model) throw new Error('model source needs an <h-model> root element');
   const name = model.getAttribute('name') || 'model';
