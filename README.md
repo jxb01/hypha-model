@@ -193,3 +193,16 @@ list_models()     ->  models/*.html
 - **BVH**：chest 4248 tris → build **8.4 ms**，一条射线打中 6 次（first distance 11.3128, faceIndex 2088）。
   `node tools/bvh.mjs app/models/chest.html`
 - **glTF**：`node tools/export_gltf.mjs app/models/chest.html` → `exports/chest.glb`（148 KB，POSITION/NORMAL/COLOR_0 + indices）。
+---
+
+## 运行时优化（这轮接上的）
+
+| 项 | 做法 | 实测 |
+|---|---|---|
+| **自动 LOD** | 包围球在屏幕上的覆盖率 `rad / (dist·tan(fov/2))`：>0.5 → LOD0，>0.18 → LOD1，否则 LOD2 | chest：zoom 1 → LOD0(4248)，zoom 4 → LOD1(2335)，zoom 8 → LOD2(933) |
+| **meshlet + 视锥剔除** | meshoptimizer clusterizer 的 bounds（center+radius）逐帧对 6 个视锥平面做球测试，只画可见 meshlet（每个一个 drawIndexed） | chest 70 个 meshlet；zoom 0.2 时可见 41/70 |
+| **压缩上传路径** | bake 产出 `MeshoptEncoder` 的 vertex/index 编码块 → `MeshoptDecoder.decodeVertexBuffer/IndexBuffer` → 直接写 GPU buffer（与渲染布局一致：36 B/vert 的 pos/normal/color） | decode 0.1–0.9 ms；chest LOD0 147 KB → 44.6 KB 存储 |
+
+UI 里多了：`自动 LOD` 勾选框、相机距离滑条（0.6–8×）、`meshlet 剔除` 勾选框。
+点 LOD 按钮会取消自动。`window.__modelState()` 可以读 `{lodIndex, autoLod, cullOn, zoom, visibleMeshlets, idxCount, decodeMs}`。
+`node tools/ui_test.mjs` 是这部分的 CDP 回归（自动 LOD 三档、culling 41/70）。

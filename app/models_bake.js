@@ -526,18 +526,29 @@ export function bakeModel(src, opts = {}) {
     }
     return new Uint8Array(f.buffer);
   }
-  const compressed = lods.map(m => {
+  const encoded = lods.map(m => {
     const n = m.pos.length / 3;
     const vc = MeshoptEncoder.encodeVertexBuffer(interleaved(m), n, 36);
     const ic = MeshoptEncoder.encodeIndexBuffer(new Uint8Array(m.idx.buffer, m.idx.byteOffset, m.idx.byteLength), m.idx.length, 4);
-    return vc.byteLength + ic.byteLength;
+    return { v: vc, i: ic };
   });
+  const compressed = encoded.map(e => e.v.byteLength + e.i.byteLength);
   let meshlets = 0;
+  let meshletData = null;
   try {
     const mb = MeshoptClusterizer.buildMeshlets(lods[0].idx, lods[0].pos, 3, 64, 64, 0);
     meshlets = mb.meshletCount;
+    const bounds = MeshoptClusterizer.computeMeshletBounds(mb, lods[0].pos, 3);
+    const parts = [], midx = [];
+    let cur = 0;
+    for (let mi = 0; mi < mb.meshletCount; mi++) {
+      const mm = MeshoptClusterizer.extractMeshlet(mb, mi);
+      for (let k = 0; k < mm.triangles.length; k++) midx.push(mm.vertices[mm.triangles[k]]);
+      parts.push([cur, mm.triangles.length]);
+      cur += mm.triangles.length;
+    }
+    meshletData = { count: mb.meshletCount, parts, idx: Uint32Array.from(midx), bounds };
   } catch (e) { /* not fatal */ }
-
   const report = {
     name,
     parts: stats.parts,
@@ -552,7 +563,7 @@ export function bakeModel(src, opts = {}) {
     aabb: aabbOf(welded),
     ms: +(performance.now() - t0).toFixed(2),
   };
-  return { name, lods, report };
+  return { name, lods, report, enc: encoded, meshlets: meshletData };
 }
 
 export function signedVolume(mesh) {
@@ -565,4 +576,11 @@ export function signedVolume(mesh) {
     v += (ax*(by*cz-bz*cy) - ay*(bx*cz-bz*cx) + az*(bx*cy-by*cx)) / 6;
   }
   return v;
+}
+export function decodeEncoded(enc, vertexCount, indexCount) {
+  const vb = new Uint8Array(vertexCount * 36);
+  MeshoptDecoder.decodeVertexBuffer(vb, vertexCount, 36, enc.v);
+  const ib = new Uint8Array(indexCount * 4);
+  MeshoptDecoder.decodeIndexBuffer(ib, indexCount, 4, enc.i);
+  return { vb, ib: new Uint32Array(ib.buffer) };
 }

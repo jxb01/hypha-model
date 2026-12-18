@@ -1,5 +1,5 @@
 // models_ui.js — model workbench: <h-model> HTML -> bake -> optimize -> WebGPU
-import { bakeModel } from './models_bake.js';
+import { bakeModel, decodeEncoded } from './models_bake.js';
 
 const canvas = document.getElementById('c');
 const srcEl = document.getElementById('src');
@@ -14,6 +14,11 @@ let currentBaked = null;
 let lodIndex = 0;
 let angle = 0.7;
 let cam = { cx: 0, cy: 0.55, cz: 0, dist: 2.7 };
+let autoLod = true;
+let cullOn = false;
+let zoom = 1;
+let visibleMeshlets = -1;
+let lastDecodeMs = 0;
 
 const SHADER = `
 struct U { viewProj: mat4x4<f32>, light: vec4<f32>, eye: vec4<f32> };
@@ -119,23 +124,30 @@ async function initGpu() {
   depthView = depthTex.createView();
 }
 
-function upload(mesh) {
+function upload(mesh, enc, lod) {
   if (vb) vb.destroy();
   if (ib) ib.destroy();
   const n = mesh.pos.length / 3;
-  const inter = new Float32Array(n * 9);
-  for (let i = 0; i < n; i++) {
-    inter.set(mesh.pos.subarray(i*3, i*3+3), i*9);
-    inter.set(mesh.nrm.subarray(i*3, i*3+3), i*9+3);
-    inter.set(mesh.col.subarray(i*3, i*3+3), i*9+6);
+  let inter, idxData, decodeMs = 0;
+  if (lod === 0 && currentBaked.meshlets) idxData = currentBaked.meshlets.idx; else idxData = mesh.idx;
+  if (enc) {
+    const t0 = performance.now();
+    const d = decodeEncoded(enc, n, mesh.idx.length);
+    decodeMs = performance.now() - t0;
+    inter = d.vb;
+    if (!(lod === 0 && currentBaked.meshlets)) idxData = d.ib;
+  } else {
+    const f = new Float32Array(n * 9);
+    for (let i = 0; i < n; i++) { f.set(mesh.pos.subarray(i*3,i*3+3), i*9); f.set(mesh.nrm.subarray(i*3,i*3+3), i*9+3); f.set(mesh.col.subarray(i*3,i*3+3), i*9+6); }
+    inter = f;
   }
+  lastDecodeMs = decodeMs;
   vb = device.createBuffer({ size: inter.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(vb, 0, inter);
-  ib = device.createBuffer({ size: mesh.idx.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
-  device.queue.writeBuffer(ib, 0, mesh.idx);
-  idxCount = mesh.idx.length;
+  ib = device.createBuffer({ size: idxData.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(ib, 0, idxData);
+  idxCount = idxData.length;
 }
-
 function fmtInt(n) { return n.toLocaleString('en-US'); }
 
 function showReport(b) {
@@ -154,9 +166,9 @@ function showReport(b) {
 function setLod(i) {
   if (!currentBaked) return;
   lodIndex = i;
-  upload(currentBaked.lods[i]);
+  upload(currentBaked.lods[i], currentBaked.enc && currentBaked.enc[i], i);
   for (const b of document.querySelectorAll('button[data-lod]')) b.classList.toggle('on', +b.dataset.lod === i);
-  statusEl.textContent = currentBaked.report.name + ' · LOD' + i + ' · ' + fmtInt(currentBaked.report.lodTris[i]) + ' △';
+  statusEl.textContent = currentBaked.report.name + ' · LOD' + i + ' · ' + fmtInt(currentBaked.report.lodTris[i]) + ' △ · 解码 ' + lastDecodeMs.toFixed(1) + ' ms';
 }
 
 function doBake(src) {
@@ -192,12 +204,38 @@ function refreshSaved(select) {
   if (select) savedEl.value = select;
 }
 
+function frustumPlanes(vp) {
+  const r0 = [vp[0], vp[4], vp[8], vp[12]];
+  const r1 = [vp[1], vp[5], vp[9], vp[13]];
+  const r2 = [vp[2], vp[6], vp[10], vp[14]];
+  const r3 = [vp[3], vp[7], vp[11], vp[15]];
+  const c = (a, b, s) => [a[0]+s*b[0], a[1]+s*b[1], a[2]+s*b[2], a[3]+s*b[3]];
+  return [c(r3, r0, 1), c(r3, r0, -1), c(r3, r1, 1), c(r3, r1, -1), r2, c(r3, r2, -1)];
+}
+function sphereInFrustum(planes, x, y, z, r) {
+  for (const p of planes) if (p[0]*x + p[1]*y + p[2]*z + p[3] < -r) return false;
+  return true;
+}
+
 function frame(t) {
   angle += 0.005;
-  const eye = [cam.cx + Math.sin(angle) * cam.dist, cam.cy + cam.dist * 0.35, cam.cz + Math.cos(angle) * cam.dist];
+  const dd = cam.dist * zoom;
+  const eye = [cam.cx + Math.sin(angle) * dd, cam.cy + dd * 0.35, cam.cz + Math.cos(angle) * dd];
   const view = lookAt(eye, [cam.cx, cam.cy, cam.cz], [0, 1, 0]);
   const proj = perspective(50 * Math.PI / 180, canvas.width / canvas.height, 0.05, 50);
   const vp = mul4(proj, view);
+
+  // auto LOD: screen coverage of the bounding sphere
+  if (autoLod && currentBaked) {
+    const a = currentBaked.report.aabb;
+    const cx0 = (a.min[0] + a.max[0]) / 2, cy0 = (a.min[1] + a.max[1]) / 2, cz0 = (a.min[2] + a.max[2]) / 2;
+    const rad = 0.5 * Math.hypot(a.max[0]-a.min[0], a.max[1]-a.min[1], a.max[2]-a.min[2]);
+    const d0 = Math.hypot(eye[0]-cx0, eye[1]-cy0, eye[2]-cz0);
+    const cov = rad / (d0 * Math.tan(25 * Math.PI / 180));
+    const want = cov > 0.5 ? 0 : cov > 0.18 ? 1 : 2;
+    if (want !== lodIndex) setLod(want);
+  }
+
   const u = new Float32Array(24);
   u.set(vp, 0);
   u.set([0.55, 0.8, 0.35, 0], 16);
@@ -218,7 +256,22 @@ function frame(t) {
     pass.setBindGroup(0, bindGroup);
     pass.setVertexBuffer(0, vb);
     pass.setIndexBuffer(ib, 'uint32');
-    pass.drawIndexed(idxCount);
+    if (cullOn && lodIndex === 0 && currentBaked && currentBaked.meshlets) {
+      const md = currentBaked.meshlets;
+      const planes = frustumPlanes(vp);
+      let vis = 0;
+      for (let i = 0; i < md.count; i++) {
+        const b = md.bounds[i];
+        if (sphereInFrustum(planes, b.centerX, b.centerY, b.centerZ, b.radius)) {
+          pass.drawIndexed(md.parts[i][1], 1, md.parts[i][0]);
+          vis++;
+        }
+      }
+      visibleMeshlets = vis;
+    } else {
+      pass.drawIndexed(idxCount);
+      visibleMeshlets = -1;
+    }
   }
   pass.end();
   device.queue.submit([enc.finish()]);
@@ -228,8 +281,15 @@ function frame(t) {
 async function main() {
   await initGpu();
   for (const b of document.querySelectorAll('button[data-lod]')) {
-    b.addEventListener('click', () => setLod(+b.dataset.lod));
+    b.addEventListener('click', () => {
+      autoLod = false; const cb = document.getElementById('autolod'); if (cb) cb.checked = false;
+      setLod(+b.dataset.lod);
+    });
   }
+  document.getElementById('autolod').addEventListener('change', (e) => { autoLod = e.target.checked; });
+  document.getElementById('cull').addEventListener('change', (e) => { cullOn = e.target.checked; });
+  document.getElementById('zoom').addEventListener('input', (e) => { zoom = +e.target.value; });
+  window.__modelState = () => ({ lodIndex, autoLod, cullOn, zoom, visibleMeshlets, idxCount, decodeMs: lastDecodeMs });
   document.getElementById('bake').addEventListener('click', () => doBake(srcEl.value));
   document.getElementById('save').addEventListener('click', () => {
     if (!currentBaked) return;
