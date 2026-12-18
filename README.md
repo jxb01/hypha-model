@@ -106,22 +106,38 @@ GPU 运行时：[hypha](https://github.com/jxb01/hypha)（字节码解释器 / �
 本仓库只放「模型」这一层。
 ---
 
-## AI 生成（gen_model.mjs）
+## Agent 层：skill + tools + space
 
-```bash
-node tools/gen_model.mjs "一个木制的宝箱，带金属包边和锁扣" --name chest --key-file ../hypha/.deepseek_key
+这一层不是「把模型管死」的编排代码，而是给它三样东西，让它自己干活：
+
+- **skill** — [`skills/hypha-model/SKILL.md`](skills/hypha-model/SKILL.md)：格式表、工具、循环、例子。按需加载，
+  不是硬编码的 system prompt。
+- **space** — `models/`（agent 写的源码）和 `shots/`（引擎渲染的截图）。文件系统就是它的工作台。
+- **tools** — `node tools/bake.mjs models/<name>.html` 打印报告并写 `shots/<name>.png`；
+  `node tools/mcp.mjs` 是 MCP stdio server，同一个 bake 还会直接返回 **image content block**（960×540 的 canvas 截图）。
+
+```
+bake_model(path)  ->  text: JSON report
+                  ->  image: the rendered screenshot   ← the model sees the picture itself
+view_model(path)  ->  image
+list_models()     ->  models/*.html
 ```
 
-一句话 → DeepSeek（deepseek-chat）按系统提示里的格式表写 `<h-model>` → headless Edge 里烘焙 →
-**失败就把烘焙报错发回给模型重试**（`--iters`，默认 3）→ 成功写 `app/models/<name>.html` + `docs/gen-<name>.png`。
+配置：仓库根的 `.mcp.json` 已指到这个 server；把 `skills/hypha-model/` 放进 agent 的 skills 目录即可。
+没有图像工具条的 harness，也可以直接 `node tools/bake.mjs` + 打开 `shots/*.png`。
 
-第一个跑通的例子 `chest`（28 parts，4248 tris → LOD 1248 → 1026，bake 38 ms）在 `app/models/chest.html`，
-截图 `docs/gen-chest.png`。
+### 为什么不是「生成 → 文本点评 → 改」的循环
 
-闭环里修掉的两个真问题：
+2026 年的几篇 agent 论文指向同一个方向：
 
-- HTML 属性名不分大小写：`h-torus` 的 `R` / `r` 会撞 → 改成 `radius` / `tube`
-- `DOMParser('text/html')` 不认识自定义元素的 `<h-box/>` 自闭合写法（后面的兄弟会变成它的子元素，
-  变换层层叠加）→ 烘焙前把自闭合 `h-*` 标签规范化成成对标签
+- **How Much of a Harness Does a Strong Agent Need for Autonomous ML Engineering?** (arXiv 2609.40303)：
+  同等时间/同一前沿模型下，最小 harness（read / write / bash + 文件系统）与复杂多代理编排持平；
+  收益几乎全部来自 backbone 和可执行环境，不是外层编排。
+- **Agent Skills for LLMs** (arXiv 2602.12430)、**Agentic Context Engineering** (ICLR 2026)：
+  把说明按需加载成 skill，比塞进固定 prompt 更省 context、也更能复用。
+- **Screenshots or Tools?** (arXiv 2608.03327)：有工具不等于会用；能力强的模型自己能决定何时调用工具。
 
-另外：相机按报告里的 AABB 自动取景（之前宝箱 3 个单位宽，相机只有 2.7 距离，直接贴脸）。
+所以：**不写死「生成→点评→改」的流水线，也不让模型用文字转述它看到的图** ——
+工具返回值里直接带 image block，模型看原图，自己决定下一步。
+
+（`tools/gen_model.mjs` 那个带固定格式 system prompt 的旧脚本已删掉，因为它正是上面说的反例。）
