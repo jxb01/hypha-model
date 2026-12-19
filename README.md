@@ -406,7 +406,10 @@ read_model_file(name)            -> contents
   - 打包后 zip：`dist/hypha-model-0.1.0.zip` ≈ 5.0 MB
 - 便携包里 `node tools/bake.mjs my.html` 还能用（要 Node 22+ 和本机 Edge，走 CDP）
 - 需要 npm 的 node 工具（export_gltf 用 @gltf-transform/core，bvh 用 three-mesh-bvh）没打进便携包
-- GitHub Release `v0.1.0` 附 zip；也可以直接 `git clone` 后 `node start.mjs`
+- GitHub Release `v0.1.0`（https://github.com/jxb01/hypha-model/releases/tag/v0.1.0）附件：
+  - `hypha-model-0.1.0.zip` 5.0 MB — 便携 zip（解压 → start.cmd）
+  - `hypha-model-0.1.0.exe` 7.0 MB — `npx tauri build --no-bundle` 构建的 **Tauri 独立桌面应用**（Windows，2m19s），双击窗口标题「Hypha Model · 模型烘焙台」
+- 也可以直接 `git clone` 后 `node start.mjs`
 
 ### 验证
 - dist 服务器 8150 起 → index / three_demo / physics_demo / ecs_demo / editor / audio_demo / batched_demo 全 200
