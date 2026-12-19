@@ -47,5 +47,5 @@ await sleep(500); await brief('L1');
 const shot = await send('Page.captureScreenshot', { format: 'png' });
 if (shot.result && shot.result.data) writeFileSync('D:/编程语言/hypha-model/_game_shot.png', Buffer.from(shot.result.data, 'base64'));
 await evaluate('window.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" }))'); await sleep(200); await brief('after Esc');
-console.log('overlay:', (await evaluate('document.getElementById("overlay").innerText')).slice(0, 120).replace(/\n/g, ' | '));
+console.log('overlay:', (await evaluate("document.querySelector('.hy-overlay').innerText")).slice(0, 120).replace(/\n/g, ' | '));
 ws.close(); child.kill(); process.exit(0);

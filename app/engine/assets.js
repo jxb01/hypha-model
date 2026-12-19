@@ -1,4 +1,5 @@
 // engine/assets.js — model loading cache + synthesized audio helpers.
+import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /** synthesize a small mono WAV and return it as a data URI (no network request). */
@@ -16,11 +17,19 @@ export function makeWav(seconds, fn) {
 
 export class Assets {
   constructor(base = './') { this.base = base; this.loader = new GLTFLoader(); this._models = new Map(); this._sounds = new Map(); }
-  /** load (and cache) a model by short name → ./exports/<name>.lod0.glb, or a full URL */
-  model(name) {
-    const url = /^(\.?\/|https?:)/.test(name) ? name : this.base + 'exports/' + name + '.lod0.glb';
+  /** load (and cache) a model by short name → ./exports/<name>.lod<lod>.glb, or a full URL */
+  model(name, lod = 0) {
+    const url = /^(\.?\/|https?:)/.test(name) ? name : this.base + 'exports/' + name + '.lod' + lod + '.glb';
     if (!this._models.has(url)) this._models.set(url, this.loader.loadAsync(url));
     return this._models.get(url);
+  }
+  /** THREE.LOD from the exported lod0/lod1/lod2 GLB chain (static models) */
+  async lodModel(name, distances = [0, 6, 12]) {
+    const lod = new THREE.LOD();
+    for (let i = 0; i < distances.length; i++) {
+      try { const g = await this.model(name, i); lod.addLevel(g.scene.clone(true), distances[i]); } catch (e) { if (i === 0) throw e; }
+    }
+    return lod;
   }
   /** make a Howl from a synth spec (cached by key) */
   synth(key, seconds, fn, opts = {}) {

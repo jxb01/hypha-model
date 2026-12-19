@@ -492,3 +492,19 @@ Esc                 phase paused · overlay 已暂停
 - 实测 `node tools/engine_test.mjs`：ready ✓ 180 fps · bodies 40 · orbs 6
   - W 800ms → pos z 0.05 → -1.78；jump → y 2.12 grounded false；landed → y 0.82
 - `game_demo` 是内容层示例（还用自己的循环）；剩下能迁到 engine 层的：scene-graph 绑定、材质/LOD、存档、UI
+---
+
+## 引擎层补齐：场景绑定 / 序列化 / 音频总线 / UI / LOD + game_demo 迁移
+
+- **EntityScene** `engine.entities`: `attach(eid, obj3d)` / `get` / `detach` / `clear` / `sync(ecs)`（Pos→position, Spin→rotation.y）
+- **序列化 + Prefabs**: `engine.useECS(ecs)` → `engine.serialize()` → `{v:1, entities:[{e,c}]}` → `engine.restore(snap)`；
+  `engine.prefabs.define(name,{components,view})` + `spawn(name,{x,y,z})`
+- **AudioBus** `engine.audio`: `setMaster/setGroup/mute/play(howl,{group,rate,volume})`
+- **UI** `engine.ui`: 自带 DOM + 注入样式 —— `setHud/setStat/toast/flash/showOverlay/hideOverlay/q/on`
+- **LOD** `engine.assets.lodModel(name, distances)` → THREE.LOD (lod0@0 / lod1@6 / lod2@12)
+- **`game_demo.js` 迁移到引擎**：不再有自己的 renderer/loop/input；改用 engine.input / physics / ECS / entities / ui / audio；
+  内容部分（3 关、星灵 AI、红心、存档）没变
+- 验证：`engine_test` → serialize 6 entities ✓ · prefab spawn + sync (2,1,2) ✓ · ui ✓ · lod 3 levels ✓ · W/jump 正常
+  `game_test` → 全流程仍然通过（levelclear unlocked 2 → L1 → Esc paused）
+
+还没进引擎的：自研 workbench 的 meshlet GPU 剔除（three 侧只有内建 frustum culling + LOD）、bake/UV/CSG 管线

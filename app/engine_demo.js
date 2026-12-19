@@ -48,12 +48,13 @@ const ecs = new ECS({
   Spin: new Float32Array(MAX),
   Orb: { value: new Float32Array(MAX) },
 });
+engine.useECS(ecs);
 const orbGeo = new THREE.OctahedronGeometry(0.22, 0);
 const orbs = [];
 for (let i = 0; i < 6; i++) {
   const e = ecs.spawn('Pos', 'Spin', 'Orb');
   ecs.components.Pos.x[e] = Math.cos(i) * 5; ecs.components.Pos.y[e] = 1.4; ecs.components.Pos.z[e] = Math.sin(i) * 5;
-  const m = new THREE.Mesh(orbGeo, new THREE.MeshStandardMaterial({ color: 0xffd15c, emissive: 0x553300 })); engine.add(m);
+  const m = new THREE.Mesh(orbGeo, new THREE.MeshStandardMaterial({ color: 0xffd15c, emissive: 0x553300 })); engine.entities.attach(e, m);
   orbs[e] = m;
 }
 engine.onFixed((dt) => {
@@ -95,7 +96,7 @@ engine.onUpdate((dt) => {
   engine.camera.lookAt(char.pos.x, char.pos.y + 0.9, char.pos.z);
   mixer.update(dt);
   const q = ecs.query('Orb', 'Spin');
-  for (let i = 0; i < q.length; i++) { const e = q[i], m = orbs[e]; m.position.set(ecs.components.Pos.x[e], ecs.components.Pos.y[e], ecs.components.Pos.z[e]); m.rotation.y = ecs.components.Spin[e] * 2; }
+  for (let i = 0; i < q.length; i++) { const e = q[i], m = orbs[e]; if (!m) continue; m.position.set(ecs.components.Pos.x[e], ecs.components.Pos.y[e], ecs.components.Pos.z[e]); m.rotation.y = ecs.components.Spin[e] * 2; }
   document.getElementById('stat').innerHTML = '<b>' + engine.fps + '</b> fps · bodies <b>' + dyn.length + '</b> · grounded <b>' + char.grounded + '</b> · ECS orbs <b>' + q.length + '</b>';
 });
 

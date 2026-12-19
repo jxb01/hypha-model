@@ -97,3 +97,64 @@ ecs.tick(dt);
 - `app/game_demo.html` — 内容层例子（关卡、星灵、红心、菜单、存档）
 - 其它 sample 页（workbench / three_demo / physics_demo / ecs_demo / audio_demo / editor / batched_demo）
   仍在展示单独能力，之后可以逐个迁到 engine 层
+## v2 补齐：场景绑定 / 序列化 / 音频总线 / UI / LOD
+
+### EntityScene — `engine.entities`
+
+```js
+engine.entities.attach(eid, object3d);   // scene.add + 记 eid→object
+engine.entities.get(eid); engine.entities.detach(eid); engine.entities.clear();
+engine.entities.sync(ecs, { pos: 'Pos', spin: 'Spin' });   // 把 Pos.x/y/z 和 Spin→rotation.y 写到 object
+engine.entities.size
+```
+
+### 序列化 + Prefabs
+
+```js
+engine.useECS(ecs);                       // 绑定 ECS world 给 engine
+const snap = engine.serialize();         // { v:1, entities:[{ e, c:{ Pos:{x,y,z}, ... } }] }
+const map = engine.restore(snap);        // 重建 → Map<旧eid, 新eid>
+
+engine.prefabs.define('star', {
+  components: { Pos: { x: 0, y: 1, z: 0 }, Spin: 0 },
+  view: (engine, eid) => myMesh,
+});
+const e = engine.prefabs.spawn('star', { x: 4, y: 1, z: 2 });   // 组件 + view 都建
+```
+
+### AudioBus — `engine.audio`
+
+```js
+engine.audio.setMaster(0.8); engine.audio.setGroup('music', 0.5); engine.audio.mute(true);
+engine.audio.play(howl, { group: 'sfx', rate: 1.2, volume: 0.8 });
+engine.audio.playCount;
+```
+
+### UI — `engine.ui`（自带 DOM + 注入样式）
+
+```js
+ui.setHud(html); ui.setStat(html); ui.toast('+1', 900); ui.flash();
+ui.showOverlay(html); ui.hideOverlay(); ui.q('#bNext'); ui.on('#bNext', fn); ui.overlayEl;
+```
+
+### LOD — `engine.assets.lodModel(name, distances)`
+
+```js
+const lod = await engine.assets.lodModel('crate');   // THREE.LOD: lod0@0, lod1@6, lod2@12
+engine.add(lod);   // camera 靠近/远离会自动切
+```
+
+### 迁移：`game_demo.js` 现在是一个纯内容层例子
+
+- 用 `new Engine(...)` 的循环，不再自己 setAnimationLoop
+- 用 `engine.input`（bind/down/moveAxes/lock/takeMouse）
+- 用 `engine.physics`（addCharacter/addBox/addSphere(sensor)/onContact tags）
+- 用 `engine.ECS` + `engine.useECS()`、`engine.entities.attach()` 挂 mesh
+- 用 `engine.ui` 的 HUD/overlay/toast/flash/on
+- 用 `engine.audio`（AudioBus）+ `engine.assets.synth()`
+- 游戏自己的逻辑只剩内容：关卡数据、星星/星灵/红心、存档
+
+### 尚在引擎外的
+
+- 自研 WebGPU workbench 的 meshlet GPU culling 还是独立管线（three WebGPURenderer 侧只用到 THREE 内建 frustum culling + LOD）
+- workbench 的 bake / UV / CSG pipeline 还没包成 engine API

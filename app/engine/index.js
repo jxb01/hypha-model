@@ -4,4 +4,8 @@ export { Input } from './input.js';
 export { Assets, makeWav } from './assets.js';
 export { Physics, Character } from './physics.js';
 export { ECS } from './ecs.js';
+export { EntityScene } from './scene.js';
+export { AudioBus } from './audio.js';
+export { UI } from './ui.js';
+export { Prefabs, serializeECS, deserializeECS } from './serialize.js';
 export * as bitECS from '../vendor/bitecs/bitecs.mjs';

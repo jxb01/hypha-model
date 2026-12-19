@@ -3,6 +3,10 @@ import * as THREE from 'three';
 import { Input } from './input.js';
 import { Assets } from './assets.js';
 import { Physics } from './physics.js';
+import { EntityScene } from './scene.js';
+import { AudioBus } from './audio.js';
+import { UI } from './ui.js';
+import { Prefabs, serializeECS, deserializeECS } from './serialize.js';
 
 export class Engine {
   constructor({ container, background = 0x070b12, gravity = { x: 0, y: -24, z: 0 }, fov = 55 } = {}) {
@@ -29,6 +33,11 @@ export class Engine {
 
     this.input = new Input(renderer.domElement);
     this.assets = new Assets('./');
+    this.ui = new UI();
+    this.audio = new AudioBus();
+    this.entities = new EntityScene(this.scene);
+    this.ecs = null;
+    this.prefabs = new Prefabs(this);
     this.physics = await Physics.create(this.gravity);
     if (this.physics) this.physics.onContact = (a, b, started) => { this._contacts.push([a, b, started]); };
     this._contacts = [];
@@ -41,6 +50,10 @@ export class Engine {
     return this;
   }
   add(obj) { this.scene.add(obj); return obj; }
+  /** bind an ECS world to this engine (enables serialize / prefabs / entities.sync) */
+  useECS(ecs) { this.ecs = ecs; return this; }
+  serialize() { return serializeECS(this.ecs); }
+  restore(data) { return deserializeECS(this.ecs, data); }
   onFixed(fn) { this._fixed.push(fn); return this; }
   onUpdate(fn) { this._update.push(fn); return this; }
   onResize(fn) { this._resize.push(fn); return this; }
