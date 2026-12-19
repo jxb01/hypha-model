@@ -537,3 +537,10 @@ Esc                 phase paused · overlay 已暂停
 - 一个 instanced draw；`app/meshlet_demo.html` 新页面
 - 实测：71 meshlets / maxV 192 / 4248 tris；近距相机可见 59（CPU 统计只为验证）；180 fps
 - 没做：workbench 那套 prefix-sum + 压缩 + drawIndexedIndirect（three 没有该 API）→ 留在自研 workbench 管线
+---
+
+## 抗锯齿
+
+- three 侧（engine / three_demo / editor / physics / ecs / batched / meshlet / game_demo）：`new THREE.WebGPURenderer({ antialias: true })` → **4x MSAA**
+- 自研 workbench（models_ui.js）：刚补上 **4x MSAA**（sampleCount 4 的 color+depth 纹理，`resolveTarget` 到 canvas）；之前是单 sample
+- 没做 TAA / FXAA / 后处理；WebGPURenderer 的 pixelRatio 已取 min(2, devicePixelRatio)

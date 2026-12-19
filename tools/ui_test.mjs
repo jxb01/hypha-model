@@ -32,4 +32,5 @@ await evaluate(`(() => { const a=document.getElementById("autolod"); if (a.check
 await sleep(500); await st('cull@lod0 zoom0.2'); console.log('vis@zoom0.2', await evaluate('window.__readVis()'));
 console.log('indirect@zoom0.2', JSON.stringify(await evaluate('window.__readIndirect()')));
 console.log('expected indexCount', await evaluate('(() => { const a = window.__lastVis; const p = window.__model.meshlets.parts; let s = 0; for (let i = 0; i < a.length; i++) if (a[i]) s += p[i][1]; return s; })()'));
+console.log('wgErrors', JSON.stringify(await evaluate('window.__wgErrors || []')));
 ws.close(); child.kill(); process.exit(0);

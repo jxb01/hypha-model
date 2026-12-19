@@ -18,6 +18,7 @@ const savedEl = document.getElementById('saved');
 const statusEl = document.getElementById('status');
 
 let device, context, format, pipeline, depthView, uniformBuf, bindGroup;
+let msaaColorTex = null, msaaColorView = null;
 let vb = null, ib = null, idxCount = 0;
 let currentBaked = null;
 let lodIndex = 0;
@@ -218,6 +219,7 @@ async function initGpu() {
     fragment: { module, entryPoint: 'fs', targets: [{ format }] },
     primitive: { topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw' },
     depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
+    multisample: { count: 4 },
   });
 
   uniformBuf = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -229,7 +231,9 @@ async function initGpu() {
     layout: pipeline.getBindGroupLayout(0),
     entries: [{ binding: 0, resource: { buffer: uniformBuf } }, { binding: 1, resource: { buffer: visBuf } }],
   });
-  const depthTex = device.createTexture({ size: [canvas.width, canvas.height], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  msaaColorTex = device.createTexture({ size: [canvas.width, canvas.height], format, sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  msaaColorView = msaaColorTex.createView();
+  const depthTex = device.createTexture({ size: [canvas.width, canvas.height], format: 'depth24plus', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT });
   depthView = depthTex.createView();
   window.__device = device;
   window.__wgErrors = [];
@@ -434,9 +438,10 @@ function frame(t) {
   const enc = device.createCommandEncoder();
   const pass = enc.beginRenderPass({
     colorAttachments: [{
-      view: context.getCurrentTexture().createView(),
+      view: msaaColorView,
+      resolveTarget: context.getCurrentTexture().createView(),
       clearValue: { r: 0.025, g: 0.03, b: 0.05, a: 1 },
-      loadOp: 'clear', storeOp: 'store',
+      loadOp: 'clear', storeOp: 'discard',
     }],
     depthStencilAttachment: { view: depthView, depthClearValue: 1.0, depthLoadOp: 'clear', depthStoreOp: 'store' },
   });
