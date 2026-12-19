@@ -471,3 +471,24 @@ collect all         phase levelclear score 10 unlocked 2
 start L1            phase playing level 1 hp 3 total 12 enemies 3
 Esc                 phase paused · overlay 已暂停
 ```
+---
+
+## 回到引擎层：`app/engine/` 公共运行时
+
+之前的 sample 各写各的 loop —— 现在抽出一层可复用的 engine：
+
+| 文件 | 导出 | 内容 |
+|---|---|---|
+| `engine/engine.js` | `Engine` | WebGPURenderer + scene + camera + 灯光、固定步长循环（`onFixed` / `onUpdate` / `onResize`）、fps/frame/time |
+| `engine/input.js` | `Input` | keys、named actions（`bind/down/pressed/moveAxes`）、pointer-lock 鼠标 delta |
+| `engine/physics.js` | `Physics`, `Character` | Rapier：`addGround/addBox/addSphere/addCharacter/raycast/tag/onContact`；character controller 封装 |
+| `engine/assets.js` | `Assets`, `makeWav` | `model('crate')` 缓存 GLTF；`synth()` 页内 WAV → Howl |
+| `engine/ecs.js` | `ECS` | bitECS 包装：spawn / add / remove / destroy / query / has / tick |
+| `engine/index.js` | 全部 | 唯一入口 |
+
+- API 文档：`docs/ENGINE.md`
+- 新示例 `app/engine_demo.html` + `engine_demo.js` **只用 Engine API**：`addGround`、40 个动态刚体（addBox fixed:false）、
+  `addCharacter` + `input` 绑定、`onFixed` 里读输入、ECS 的 6 个旋转水晶
+- 实测 `node tools/engine_test.mjs`：ready ✓ 180 fps · bodies 40 · orbs 6
+  - W 800ms → pos z 0.05 → -1.78；jump → y 2.12 grounded false；landed → y 0.82
+- `game_demo` 是内容层示例（还用自己的循环）；剩下能迁到 engine 层的：scene-graph 绑定、材质/LOD、存档、UI

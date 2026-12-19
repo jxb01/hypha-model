@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hypha Model · Engine API</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070b12; color: #e6eaf2; overflow: hidden; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+  #app { position: fixed; inset: 0; }
+  #hint { position: fixed; top: 14px; left: 16px; z-index: 5; font-size: 13px; color: #9fb6d8; background: #0c1220cc;
+    border: 1px solid #1e2a44; border-radius: 10px; padding: 7px 14px; }
+  #hint b { color: #5be49b; }
+  #stat { position: fixed; bottom: 14px; right: 16px; z-index: 5; font-size: 12.5px; color: #8a94a6; font-variant-numeric: tabular-nums; }
+  #stat b { color: #5be49b; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/three.webgpu.js",
+  "three/webgpu": "./vendor/three/three.webgpu.js",
+  "three/tsl": "./vendor/three/three.tsl.js",
+  "three/addons/": "./vendor/three/"
+} }
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="hint">引擎层示例：<b>点击画面</b> 锁定鼠标 · WASD 移动 · 空格 跳 · Shift 冲刺</div>
+<div id="stat"></div>
+<script src="./vendor/howler.min.js"></script>
+<script type="module" src="./engine_demo.js"></script>
+</body>
+</html>
