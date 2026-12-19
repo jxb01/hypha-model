@@ -28,10 +28,13 @@ let cullOn = false;
 let zoom = 1;
 let visibleMeshlets = -1;
 let lastDecodeMs = 0;
+let cullPipeline = null, cullBind = null, cullPlanesBuf = null, cullBoundsBuf = null, visBuf = null, visReadBuf = null;
+let meshletCount = 0;
 
 const SHADER = `
 struct U { viewProj: mat4x4<f32>, light: vec4<f32>, eye: vec4<f32> };
 @group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var<storage, read> vis: array<u32>;
 
 struct VOut {
   @builtin(position) pos: vec4<f32>,
@@ -42,10 +45,12 @@ struct VOut {
 };
 
 @vertex
-fn vs(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) c: vec3<f32>, @location(3) uv: vec2<f32>) -> VOut {
+fn vs(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) c: vec3<f32>, @location(3) uv: vec2<f32>, @builtin(instance_index) inst: u32) -> VOut {
   var o: VOut;
   o.pos = u.viewProj * vec4<f32>(p, 1.0);
   o.wpos = p; o.nrm = n; o.col = c; o.uv = uv;
+  // GPU-computed meshlet visibility: collapse culled instances outside the clip volume
+  if (u.eye.w > 0.5 && vis[inst] == 0u) { o.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0); }
   return o;
 }
 
@@ -62,6 +67,25 @@ fn fs(i: VOut) -> @location(0) vec4<f32> {
   let pat = select(0.70, 1.0, chk == 0);
   let c = i.col * (0.28 + 0.85 * ndl) * pat + vec3<f32>(spec + rim);
   return vec4<f32>(c, 1.0);
+}
+`;
+
+const CULL_SHADER = `
+struct Planes { p: array<vec4<f32>, 6> };
+@group(0) @binding(0) var<uniform> planes: Planes;
+@group(0) @binding(1) var<storage, read> bounds: array<vec4<f32>>;
+@group(0) @binding(2) var<storage, read_write> outVis: array<u32>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x;
+  if (i >= arrayLength(&bounds)) { return; }
+  let b = bounds[i];
+  var v = 1u;
+  for (var k = 0u; k < 6u; k = k + 1u) {
+    if (dot(planes.p[k].xyz, b.xyz) + planes.p[k].w < -b.w) { v = 0u; }
+  }
+  outVis[i] = v;
 }
 `;
 
@@ -129,12 +153,22 @@ async function initGpu() {
   });
 
   uniformBuf = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  visBuf = device.createBuffer({ size: 4096 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+  cullPlanesBuf = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  cullBoundsBuf = device.createBuffer({ size: 4096 * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  visReadBuf = device.createBuffer({ size: 4096 * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   bindGroup = device.createBindGroup({
     layout: pipeline.getBindGroupLayout(0),
-    entries: [{ binding: 0, resource: { buffer: uniformBuf } }],
+    entries: [{ binding: 0, resource: { buffer: uniformBuf } }, { binding: 1, resource: { buffer: visBuf } }],
   });
   const depthTex = device.createTexture({ size: [canvas.width, canvas.height], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
   depthView = depthTex.createView();
+  cullPipeline = await device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: CULL_SHADER }), entryPoint: 'main' } });
+  cullBind = device.createBindGroup({ layout: cullPipeline.getBindGroupLayout(0), entries: [
+    { binding: 0, resource: { buffer: cullPlanesBuf } },
+    { binding: 1, resource: { buffer: cullBoundsBuf } },
+    { binding: 2, resource: { buffer: visBuf } },
+  ] });
 }
 
 function upload(mesh, enc, lod) {
@@ -195,6 +229,12 @@ async function doBake(src) {
     cacheStats.lastMs = +(performance.now() - t0).toFixed(2);
     cacheStats.lastHit = hit;
     currentBaked = b;
+    meshletCount = b.meshlets ? b.meshlets.count : 0;
+    if (b.meshlets && meshletCount) {
+      const bd = new Float32Array(meshletCount * 4);
+      for (let i = 0; i < meshletCount; i++) { const q = b.meshlets.bounds[i]; bd[i*4] = q.centerX; bd[i*4+1] = q.centerY; bd[i*4+2] = q.centerZ; bd[i*4+3] = q.radius; }
+      device.queue.writeBuffer(cullBoundsBuf, 0, bd);
+    }
     setLod(0);
     showReport(b);
     reportEl.textContent += '\ncache   ' + (hit ? 'hit' : 'miss') + ' · ' + cacheStats.lastMs + ' ms · ' + key.slice(-12);
@@ -256,11 +296,28 @@ function frame(t) {
     if (want !== lodIndex) setLod(want);
   }
 
+  const gpuCull = cullOn && lodIndex === 0 && currentBaked && currentBaked.meshlets && meshletCount > 0;
   const u = new Float32Array(24);
   u.set(vp, 0);
   u.set([0.55, 0.8, 0.35, 0], 16);
-  u.set([eye[0], eye[1], eye[2], 0], 20);
+  u.set([eye[0], eye[1], eye[2], gpuCull ? 1 : 0], 20);
   device.queue.writeBuffer(uniformBuf, 0, u);
+
+  // GPU-driven culling: a compute pass tests every meshlet sphere against the 6 frustum planes
+  // and writes visibility; the vertex shader collapses invisible instances (no CPU readback).
+  if (gpuCull) {
+    const pl = frustumPlanes(vp);
+    const pf = new Float32Array(24);
+    for (let k = 0; k < 6; k++) pf.set(pl[k], k * 4);
+    device.queue.writeBuffer(cullPlanesBuf, 0, pf);
+    const cenc = device.createCommandEncoder();
+    const cp = cenc.beginComputePass();
+    cp.setPipeline(cullPipeline);
+    cp.setBindGroup(0, cullBind);
+    cp.dispatchWorkgroups(Math.ceil(meshletCount / 64));
+    cp.end();
+    device.queue.submit([cenc.finish()]);
+  }
 
   const enc = device.createCommandEncoder();
   const pass = enc.beginRenderPass({
@@ -276,18 +333,10 @@ function frame(t) {
     pass.setBindGroup(0, bindGroup);
     pass.setVertexBuffer(0, vb);
     pass.setIndexBuffer(ib, 'uint32');
-    if (cullOn && lodIndex === 0 && currentBaked && currentBaked.meshlets) {
+    if (gpuCull) {
       const md = currentBaked.meshlets;
-      const planes = frustumPlanes(vp);
-      let vis = 0;
-      for (let i = 0; i < md.count; i++) {
-        const b = md.bounds[i];
-        if (sphereInFrustum(planes, b.centerX, b.centerY, b.centerZ, b.radius)) {
-          pass.drawIndexed(md.parts[i][1], 1, md.parts[i][0]);
-          vis++;
-        }
-      }
-      visibleMeshlets = vis;
+      for (let i = 0; i < md.count; i++) pass.drawIndexed(md.parts[i][1], 1, md.parts[i][0], 0, i);
+      visibleMeshlets = -2; // decided on GPU; call __readVis() to count
     } else {
       pass.drawIndexed(idxCount);
       visibleMeshlets = -1;
@@ -310,6 +359,17 @@ async function main() {
   document.getElementById('cull').addEventListener('change', (e) => { cullOn = e.target.checked; });
   document.getElementById('zoom').addEventListener('input', (e) => { zoom = +e.target.value; });
   window.__modelState = () => ({ lodIndex, autoLod, cullOn, zoom, visibleMeshlets, idxCount, decodeMs: lastDecodeMs });
+  window.__readVis = async () => {
+    const enc = device.createCommandEncoder();
+    enc.copyBufferToBuffer(visBuf, 0, visReadBuf, 0, meshletCount * 4);
+    device.queue.submit([enc.finish()]);
+    await visReadBuf.mapAsync(GPUMapMode.READ, 0, meshletCount * 4);
+    const arr = new Uint32Array(visReadBuf.getMappedRange(0, meshletCount * 4).slice(0));
+    visReadBuf.unmap();
+    let c = 0; for (let i = 0; i < meshletCount; i++) if (arr[i]) c++;
+    visibleMeshlets = c;
+    return c;
+  };
   document.getElementById('bake').addEventListener('click', () => doBake(srcEl.value));
   document.getElementById('save').addEventListener('click', async () => {
     if (!currentBaked) return;

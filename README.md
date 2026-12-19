@@ -357,10 +357,15 @@ read_model_file(name)            -> contents
 - `perObjectFrustumCulled = true`（three 内建的逐对象剔除）；`window.__batchState()` → `{count, fps}`
 - 250 → 180 fps · 1000 → 133 fps（初始抖动）· 4000 → 180 fps
 
-### 9 GPU-driven 剔除（未做成）
-- 现有的：workbench 里的 meshlet 视锥剔除（CPU 逐 meshlet）、BatchedMesh 的 per-object culling（three 内建，仍是 CPU）
-- 真正 GPU compute 剔除没有做：WebGPU 没有 multi-draw indirect，three 的 MeshletDrawingPipeline 还在 PR 阶段
-
+### 9 GPU-driven 剔除（workbench，已接）
+- workbench 的 meshlet 剔除改成 **GPU compute**：每帧写 6 个视锥平面到 uniform，compute pass 跑
+  `@workgroup_size(64)` 的内核：对每个 meshlet 的 bounding sphere 做 6 个平面测试 → `vis[i] = 0/1`（storage buffer）
+- 渲染：每个 meshlet 一次 `drawIndexed(count, 1, firstIndex, 0, i)`（`firstInstance = i`）；
+  顶点着色器用 `@builtin(instance_index)` 读 `vis[inst]`，不可见的把顶点打到 clip 外（`vec4(2,2,2,1)`）展开为退化
+- **没有 CPU readback**：CPU 只提交 compute + 71 个 draw；可见性判断在 GPU 上
+- 测试用 `window.__readVis()` 异步读回计数验证：zoom 1 → 71/71；zoom 0.2 → **40/71**（之前 CPU 版本是 41/70，meshlet 数因 uv 改动变了）
+- 代价：draw call 还是 71 次（WebGPU 没有 multi-draw indirect）；「GPU-driven」指的是可见性决策，而不是 draw 数。
+  想进一步只能做 compute 压缩索引 + `drawIndexedIndirect`（还没做）
 ### 10 CSG 多颜色（manifold originalID）
 - CSG 的每个子体改成 `toManifold(tmp).asOriginal()` → 每个有独立 originalID，颜色按子体记在 Map 里
 - 布尔之后对 `getMesh()` 的 `runOriginalID` / `runIndex`：按 triangle run 把顶点颜色写成来源子体的颜色
