@@ -288,3 +288,22 @@ AI 用 HTML 写：
 
 SIMD 大约 **1.5–1.8×** 快，约 2.2 µs/体/步（1000 boxes）。
 渲染侧是单个 InstancedMesh → 4000 个 box 也只有 1 个 draw call。
+---
+
+## ECS（bitECS，本轮）
+
+`app/ecs_demo.html` + `app/ecs_demo.js` — bitECS 0.4 的 5k–100k 实体基准。
+
+- components 是 **SoA**：`Position:{x,y,z}`, `Velocity:{x,y,z}`, `Size`, `Color` 都是 `Float32Array(n)`
+- `addEntity` + `addComponent` 建实体；一个 query 系统 `query(world, [Position, Velocity])` 做积分 + 立方体反弹
+- 渲染是**一个 InstancedMesh**，每帧直接往 `instanceMatrix.array` 填对角线和平移（不 new Matrix4/Vector3）
+- `window.__ecsState()` → `{count, ecsMs, fps}`；`window.__ecsSetCount(n)` 重建；`node tools/ecs_test.mjs`
+
+| entities | ECS ms/frame | fps |
+|---:|---:|---:|
+| 5,000 | 0.14 ms | 180 |
+| 20,000 | 0.37 ms | 180 |
+| 50,000 | 1.02 ms | 180 |
+| 100,000 | 2.29 ms | 175 |
+
+100k 实体约 2.3 ms/帧（含 query 迭代 + 积分 + 反弹）。
