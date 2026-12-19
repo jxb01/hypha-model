@@ -23,6 +23,9 @@ console.log('ready:', ok);
 if (ok) {
   await sleep(800);
   console.log('state:', JSON.stringify(await evaluate('window.__threeState()')));
+await evaluate('window.__threeSetTsl(true)');
+await sleep(600);
+console.log('tsl:', JSON.stringify(await evaluate('window.__threeState()')));
   const shot = await send('Page.captureScreenshot', { format: 'png' });
   if (shot.result && shot.result.data) writeFileSync('D:/编程语言/hypha-model/_three_shot.png', Buffer.from(shot.result.data, 'base64'));
   await evaluate("window.__threeLoad('vase')");

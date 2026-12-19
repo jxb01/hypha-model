@@ -380,3 +380,14 @@ read_model_file(name)            -> contents
 - 需要给 index.html 加 import map（`three` → `vendor/three/three.module.js`）
 - 实测 chest 加 smooth="40"：welded verts 2779 → **2824**（平滑后按法线重新分组）
 - TSL 材质还没做
+### TSL 材质（补上最后一个 ❌）
+
+- `three_demo.js` 里加了 **`MeshStandardNodeMaterial` + TSL**：
+  ```js
+  const g8 = floor(uv().mul(8));
+  const pat = mix(vec3(0.55, 0.64, 0.78), vec3(1, 1, 1), mod(g8.x.add(g8.y), 2));
+  tslMaterial.colorNode = attribute('color', 'vec3').mul(pat);
+  ```
+- 页面底部有「TSL 材质: off/on」按钮；`window.__threeSetTsl(true)` 也可切
+- 切回原材质时恢复 glTF 材质（`userData.baseMat`）
+- 实测：chest tsl:true → 154 fps；换 vase 后 tsl 仍开 → 172 fps（WebGPU backend）

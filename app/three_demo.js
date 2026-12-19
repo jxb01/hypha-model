@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { uv, vec3, attribute, mix, floor, mod } from 'three/tsl';
 
 const NAMES = ['chest', 'wave', 'tree', 'sword', 'vase', 'crate', 'star', 'fence', 'pipe'];
 const state = { name: null, lods: null, backend: '', fps: 0, anim: null };
@@ -42,6 +43,24 @@ function makeChecker() {
 }
 const checker = makeChecker();
 let current = null;
+
+// TSL node material (three shading language): procedural checker from uv() times the vertex color
+let useTsl = false;
+const tslMaterial = new THREE.MeshStandardNodeMaterial();
+{
+  const g8 = floor(uv().mul(8));
+  const pat = mix(vec3(0.55, 0.64, 0.78), vec3(1, 1, 1), mod(g8.x.add(g8.y), 2));
+  tslMaterial.colorNode = attribute('color', 'vec3').mul(pat);
+  tslMaterial.roughness = 0.8; tslMaterial.metalness = 0;
+}
+function applyTsl() {
+  if (!current) return;
+  current.traverse((o) => {
+    if (!o.isMesh) return;
+    if (!o.userData.baseMat) o.userData.baseMat = o.material;
+    o.material = useTsl ? tslMaterial : o.userData.baseMat;
+  });
+}
 
 function firstMesh(root) {
   let found = null;
@@ -90,7 +109,8 @@ async function loadModel(name) {
   camera.position.set(c.x + r * 0.55, c.y + r * 0.42, c.z + r * 0.8);
   controls.update();
   document.title = 'three: ' + name;
-  window.__threeState = () => ({ name: state.name, backend: state.backend, fps: state.fps, lod: current.getCurrentLevel ? current.getCurrentLevel() : -1, anim: state.anim, skinned: !!mixer, time: mixer ? +mixer.time.toFixed(3) : 0 });
+  applyTsl();
+  window.__threeState = () => ({ name: state.name, backend: state.backend, fps: state.fps, lod: current.getCurrentLevel ? current.getCurrentLevel() : -1, anim: state.anim, skinned: !!mixer, time: mixer ? +mixer.time.toFixed(3) : 0, tsl: useTsl });
 }
 
 let frames = 0, t0 = performance.now();
@@ -124,6 +144,15 @@ for (const n of NAMES) {
   bar.appendChild(b);
 }
 
+const tslBtn = document.createElement('button');
+tslBtn.textContent = 'TSL 材质: off';
+tslBtn.onclick = () => {
+  useTsl = !useTsl; applyTsl();
+  tslBtn.textContent = 'TSL 材质: ' + (useTsl ? 'on' : 'off');
+  tslBtn.classList.toggle('on', useTsl);
+};
+bar.appendChild(tslBtn);
+window.__threeSetTsl = (on) => { useTsl = !!on; applyTsl(); tslBtn.textContent = 'TSL 材质: ' + (useTsl ? 'on' : 'off'); tslBtn.classList.toggle('on', useTsl); };
 const q = new URLSearchParams(location.search).get('model') || 'chest';
 await loadModel(q);
 for (const c of bar.children) c.classList.toggle('on', c.textContent === q);
