@@ -31,4 +31,5 @@ await evaluate('document.getElementById("cull").click(); 0'); await sleep(200); 
 await evaluate(`(() => { const a=document.getElementById("autolod"); if (a.checked) a.click(); document.querySelector('button[data-lod="0"]').click(); const z=document.getElementById("zoom"); z.min=0.1; z.value=0.2; z.dispatchEvent(new Event("input")); document.getElementById("cull").click(); })()`);
 await sleep(500); await st('cull@lod0 zoom0.2'); console.log('vis@zoom0.2', await evaluate('window.__readVis()'));
 console.log('indirect@zoom0.2', JSON.stringify(await evaluate('window.__readIndirect()')));
+console.log('expected indexCount', await evaluate('(() => { const a = window.__lastVis; const p = window.__model.meshlets.parts; let s = 0; for (let i = 0; i < a.length; i++) if (a[i]) s += p[i][1]; return s; })()'));
 ws.close(); child.kill(); process.exit(0);

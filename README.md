@@ -391,3 +391,7 @@ read_model_file(name)            -> contents
 - 页面底部有「TSL 材质: off/on」按钮；`window.__threeSetTsl(true)` 也可切
 - 切回原材质时恢复 glTF 材质（`userData.baseMat`）
 - 实测：chest tsl:true → 154 fps；换 vase 后 tsl 仍开 → 172 fps（WebGPU backend）
+### 尾巴：前缀和改成并行 scan
+- `CULL_OFFSETS_WGSL` 从单线程 workgroup 改成 **256 线程 Hillis-Steele 并行 scan**（workgroup 共享内存 + barrier）
+- 分块处理（>256 个 meshlet 也能跑）：`base` 用 `workgroupUniformLoad(&vals[255])` 取块内总和，保持 Tint 一致性分析通过
+- 行为验证：`__readVis()` 后手算 Σ counts(可见 meshlet) 与 `__readIndirect().indexCount` 完全一致（例：39 可见 → 7005）

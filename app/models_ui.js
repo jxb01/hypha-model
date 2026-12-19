@@ -96,22 +96,45 @@ const CULL_OFFSETS_WGSL = `
 @group(0) @binding(2) var<storage, read_write> offs: array<u32>;
 @group(0) @binding(3) var<storage, read_write> indirect: array<u32>;
 
-@compute @workgroup_size(1)
-fn main() {
-  var sum = 0u;
+var<workgroup> vals: array<u32, 256>;
+
+// parallel exclusive prefix sum over vis[i] ? counts[i] : 0 (Hillis-Steele, 256 threads, chunked)
+@compute @workgroup_size(256)
+fn main(@builtin(local_invocation_index) li: u32) {
   let m = arrayLength(&counts);
-  for (var i = 0u; i < m; i = i + 1u) {
-    offs[i] = sum;
-    if (vis[i] != 0u) { sum = sum + counts[i]; }
+  var base = 0u;
+  loop {
+    if (base >= m) { break; }
+    let i = base + li;
+    var v = 0u;
+    if (i < m) { if (vis[i] != 0u) { v = counts[i]; } }
+    vals[li] = v;
+    workgroupBarrier();
+
+    var offset = 1u;
+    loop {
+      if (offset >= 256u) { break; }
+      var x = 0u;
+      if (li >= offset) { x = vals[li - offset]; }
+      workgroupBarrier();
+      if (li >= offset) { vals[li] = vals[li] + x; }
+      workgroupBarrier();
+      offset = offset * 2u;
+    }
+
+    if (i < m) { offs[i] = base + vals[li] - v; }
+    base = base + workgroupUniformLoad(&vals[255]);
   }
-  indirect[0] = sum;
-  indirect[1] = 1u;
-  indirect[2] = 0u;
-  indirect[3] = 0u;
-  indirect[4] = 0u;
+
+  if (li == 0u) {
+    indirect[0] = base;
+    indirect[1] = 1u;
+    indirect[2] = 0u;
+    indirect[3] = 0u;
+    indirect[4] = 0u;
+  }
 }
 `;
-
 const CULL_SCATTER_WGSL = `
 @group(0) @binding(0) var<storage, read> vis: array<u32>;
 @group(0) @binding(1) var<storage, read> offs: array<u32>;
@@ -462,6 +485,7 @@ async function main() {
     await visReadBuf.mapAsync(GPUMapMode.READ, 0, meshletCount * 4);
     const arr = new Uint32Array(visReadBuf.getMappedRange(0, meshletCount * 4).slice(0));
     visReadBuf.unmap();
+    window.__lastVis = arr;
     let c = 0; for (let i = 0; i < meshletCount; i++) if (arr[i]) c++;
     visibleMeshlets = c;
     return c;
