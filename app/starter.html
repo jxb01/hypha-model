@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>Hypha Engine · starter</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070b12; color: #e6eaf2; overflow: hidden; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+  #app { position: fixed; inset: 0; }
+  #hint { position: fixed; top: 14px; left: 16px; z-index: 5; font-size: 13px; color: #9fb6d8; background: #0c1220cc; border: 1px solid #1e2a44; border-radius: 10px; padding: 7px 14px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/three.webgpu.js",
+  "three/webgpu": "./vendor/three/three.webgpu.js",
+  "three/tsl": "./vendor/three/three.tsl.js",
+  "three/addons/": "./vendor/three/"
+} }
+</script>
+</head>
+<body>
+<div id="app"></div>
+<div id="hint">Hypha Engine starter — 点击画面锁定鼠标 · WASD 移动 · 空格 跳</div>
+<script type="module" src="./starter.js"></script>
+</body>
+</html>
