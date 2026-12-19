@@ -1,5 +1,14 @@
 // models_ui.js — model workbench: <h-model> HTML -> bake -> optimize -> WebGPU
 import { bakeModel, decodeEncoded } from './models_bake.js';
+import { openDB } from './vendor/idb.js';
+import xxhashInit from './vendor/xxhash-wasm.js';
+
+const xxh = await xxhashInit();
+const CACHE_VER = 'bake-v1';
+const cacheStats = { hits: 0, misses: 0, lastMs: 0, lastHit: null };
+window.__cacheStats = cacheStats;
+let bakeDBPromise = null;
+function bakeDB() { if (!bakeDBPromise) bakeDBPromise = openDB('hypha-model-cache', 1, { upgrade(db) { db.createObjectStore('bakes'); } }); return bakeDBPromise; }
 
 const canvas = document.getElementById('c');
 const srcEl = document.getElementById('src');
@@ -175,12 +184,20 @@ function setLod(i) {
   statusEl.textContent = currentBaked.report.name + ' · LOD' + i + ' · ' + fmtInt(currentBaked.report.lodTris[i]) + ' △ · 解码 ' + lastDecodeMs.toFixed(1) + ' ms';
 }
 
-function doBake(src) {
+async function doBake(src) {
   try {
-    const b = bakeModel(src);
+    const t0 = performance.now();
+    const key = CACHE_VER + ':' + xxh.h64ToString(src);
+    let b = null, hit = false;
+    try { b = await (await bakeDB()).get('bakes', key); } catch (e) {}
+    if (b) { hit = true; cacheStats.hits++; }
+    else { b = bakeModel(src); cacheStats.misses++; try { await (await bakeDB()).put('bakes', b, key); } catch (e) {} }
+    cacheStats.lastMs = +(performance.now() - t0).toFixed(2);
+    cacheStats.lastHit = hit;
     currentBaked = b;
     setLod(0);
     showReport(b);
+    reportEl.textContent += '\ncache   ' + (hit ? 'hit' : 'miss') + ' · ' + cacheStats.lastMs + ' ms · ' + key.slice(-12);
     window.__model = b;
     document.title = 'model:' + b.name;
     const mn = b.report.aabb.min, mx = b.report.aabb.max;
@@ -192,7 +209,6 @@ function doBake(src) {
     document.title = 'error';
   }
 }
-
 // ---- saved models (localStorage) -----------------------------------------
 const KEY = 'hypha.models.v1';
 function loadDb() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } }
@@ -343,7 +359,7 @@ async function main() {
   const r = await fetch(first);
   srcEl.value = await r.text();
   if (q) sampleEl.value = q;
-  doBake(srcEl.value);
+  await doBake(srcEl.value);
   requestAnimationFrame(frame);
   window.__modelsReady = true;
 }

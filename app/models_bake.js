@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import { toCreasedNormals } from './vendor/three/utils/BufferGeometryUtils.js';
 import earcut from './vendor/earcut.js';
 import { MeshoptSimplifier } from './vendor/meshopt_simplifier.js';
 import { MeshoptEncoder } from './vendor/meshopt_encoder.js';
@@ -311,7 +313,7 @@ function toManifold(raw) {
   return new manifold.Manifold({ numProp: 3, vertProperties: pw.pos, triVerts: pw.idx });
 }
 
-function appendManifoldMesh(out, mm, color) {
+function appendManifoldMesh(out, mm, color, colors) {
   const np = mm.numProp, vp = mm.vertProperties;
   const n = vp.length / np, tv = mm.triVerts;
   const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2);
@@ -336,6 +338,17 @@ function appendManifoldMesh(out, mm, color) {
     else if (ax >= az) { uv[i*2] = (pos[i*3+2]-w0)/dw; uv[i*2+1] = (pos[i*3+1]-v0)/dv; }
     else { uv[i*2] = (pos[i*3]-u0)/du; uv[i*2+1] = (pos[i*3+1]-v0)/dv; }
   }
+  // per-run original colour: manifold keeps runOriginalID for every run after a boolean
+  if (colors && colors.size && mm.runOriginalID && mm.runOriginalID.length) {
+    const ro = mm.runOriginalID, ri = mm.runIndex, tv = mm.triVerts;
+    for (let r = 0; r < ro.length; r++) {
+      const from = ri ? ri[r] : 0;
+      const to = ri && (r + 1) < ri.length ? ri[r + 1] : tv.length;
+      const c = colors.get(ro[r]) || color;
+      for (let k = from; k < to; k++) { const v = tv[k]; col[v*3] = c[0]; col[v*3+1] = c[1]; col[v*3+2] = c[2]; }
+    }
+  }
+
   const base = out.pos.length / 3;
   for (let i = 0; i < pos.length; i++) { out.pos.push(pos[i]); out.nrm.push(nrm[i]); out.col.push(col[i]); }
   for (let i = 0; i < n; i++) out.uv.push(uv[i*2], uv[i*2+1]);
@@ -358,11 +371,15 @@ function walk(el, parent, mesh, stats) {
     const color = parseColor(child.getAttribute('color'), [0.72, 0.72, 0.72]);
     if (tag === 'h-subtract' || tag === 'h-union' || tag === 'h-intersect') {
       if (!child.children.length) throw new Error(tag + ' needs children (first = base)');
-      const mans = [];
+      const mans = [], colors = new Map();
       for (const c of child.children) {
         const tmp = { pos: [], nrm: [], col: [], uv: [], idx: [] };
         walk({ children: [c] }, m, tmp, stats);
-        if (tmp.idx.length) mans.push(toManifold(tmp));
+        if (tmp.idx.length) {
+          const mm = toManifold(tmp).asOriginal();
+          colors.set(mm.originalID(), parseColor(c.getAttribute('color'), color));
+          mans.push(mm);
+        }
       }
       if (!mans.length) throw new Error(tag + ' has no solid children');
       let res = mans[0];
@@ -371,7 +388,7 @@ function walk(el, parent, mesh, stats) {
         else if (tag === 'h-subtract') res = res.subtract(mans[i]);
         else res = res.intersect(mans[i]);
       }
-      appendManifoldMesh(mesh, res.getMesh(), color);
+      appendManifoldMesh(mesh, res.getMesh(), color, colors);
       stats.parts++;
       continue;
     }
@@ -521,6 +538,21 @@ function simplifyLod(mesh, ratio) {
   return null;
 }
 
+// ---- crease-angle smoothing via three's toCreasedNormals (three.js MIT) ----
+function creaseSmooth(mesh, deg) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(mesh.pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(mesh.nrm, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(mesh.col, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(mesh.uv, 2));
+  g.setIndex(new THREE.BufferAttribute(mesh.idx, 1));
+  const out = toCreasedNormals(g, deg * Math.PI / 180);
+  const n = out.getAttribute('position').count;
+  const idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i;
+  return weld({ pos: Float32Array.from(out.getAttribute('position').array), nrm: Float32Array.from(out.getAttribute('normal').array),
+                col: Float32Array.from(out.getAttribute('color').array), uv: Float32Array.from(out.getAttribute('uv').array), idx });
+}
+
 // ---- skeleton / skinning / animation (all authored as <h-rig> / <h-anim>) ---
 
 function invert4(m) {
@@ -642,7 +674,9 @@ export function bakeModel(src, opts = {}) {
   walk(model, m4id(), raw, stats);
   if (!raw.idx.length) throw new Error('model has no geometry (use h-box / h-sphere / h-cylinder / h-cone / h-torus)');
 
-  const welded = weld(raw);
+  let welded = weld(raw);
+  const smoothDeg = parseFloat(model.getAttribute('smooth') || '');
+  if (Number.isFinite(smoothDeg) && smoothDeg > 0) welded = creaseSmooth(welded, smoothDeg);
   const rig = parseRig(model);
   const weights = rig ? autoWeights(welded, rig) : null;
   const anims = parseAnims(model, rig);

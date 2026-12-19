@@ -342,3 +342,32 @@ read_model_file(name)            -> contents
 - 「已保存的模型」下拉里会多出 `💾 xxx.html`（来自 `list_model_files`），选中 → `read_model_file` → 回填 textarea
 - 没走官方 fs/dialog 插件：用 Rust `std::fs` 命令，绕开 Tauri 2 的权限 scope 配置；`cargo check` 通过
 - 浏览器（非 Tauri）下这些 invoke 不执行，行为不变（model_probe 回归通过）
+---
+
+## 收尾：缓存 / 实例化 / CSG 颜色 / 硬边平滑
+
+### 7 增量缓存（xxhash-wasm + idb）
+- `doBake` 现在是 async：`key = 'bake-v1:' + xxh.h64ToString(src)` → IndexedDB（idb）里查 → 命中直接拿 baked 对象
+- 没命中才调 `bakeModel`，把整个结果 structuredClone 存进去（typed arrays 都保留）
+- `window.__cacheStats` → `{hits, misses, lastMs, lastHit}`；报告底部多一行 `cache hit/miss · x ms`
+- 实测：第一次 82.8 ms（miss）→ 第二次 **2.6 ms**（hit）
+
+### 8 Instancing（three BatchedMesh）
+- `app/batched_demo.html`：一份 chest geometry（2779 顶点）× N 个实例 → 1 个 BatchedMesh draw call
+- `perObjectFrustumCulled = true`（three 内建的逐对象剔除）；`window.__batchState()` → `{count, fps}`
+- 250 → 180 fps · 1000 → 133 fps（初始抖动）· 4000 → 180 fps
+
+### 9 GPU-driven 剔除（未做成）
+- 现有的：workbench 里的 meshlet 视锥剔除（CPU 逐 meshlet）、BatchedMesh 的 per-object culling（three 内建，仍是 CPU）
+- 真正 GPU compute 剔除没有做：WebGPU 没有 multi-draw indirect，three 的 MeshletDrawingPipeline 还在 PR 阶段
+
+### 10 CSG 多颜色（manifold originalID）
+- CSG 的每个子体改成 `toManifold(tmp).asOriginal()` → 每个有独立 originalID，颜色按子体记在 Map 里
+- 布尔之后对 `getMesh()` 的 `runOriginalID` / `runIndex`：按 triangle run 把顶点颜色写成来源子体的颜色
+- `pipe.html`：外圆柱 `#7fb3c8` 蓝、内圆柱 `#e08a3c` 橙 → 布尔后内壁是橙色（截图可见）
+
+### 1 的尾巴：硬边平滑（toCreasedNormals）
+- `<h-model smooth="40">` → 对 weld 后的网格跑 three 的 `toCreasedNormals(geo, 40°)` → 再 weld
+- 需要给 index.html 加 import map（`three` → `vendor/three/three.module.js`）
+- 实测 chest 加 smooth="40"：welded verts 2779 → **2824**（平滑后按法线重新分组）
+- TSL 材质还没做
