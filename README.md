@@ -508,3 +508,19 @@ Esc                 phase paused · overlay 已暂停
   `game_test` → 全流程仍然通过（levelclear unlocked 2 → L1 → Esc paused）
 
 还没进引擎的：自研 workbench 的 meshlet GPU 剔除（three 侧只有内建 frustum culling + LOD）、bake/UV/CSG 管线
+---
+
+## 引擎层 v3：bake 管线 + meshlet GPU 剔除
+
+### `engine/bake.js`
+- `bake(src)` / `bakeUrl('./models/chest.html')` → baked（parse → weld → UV → CSG → LOD → meshlets）
+- `toGeometry(lod)` / `toMesh(baked, lod)` / `toMaterial()` / `bakeToObject(src)`
+- 实测：`bakeToObject(pipe)` → 160 tris, 80 verts, **2 种颜色**（CSG 多色保留）, lods 3, meshlets 3；chest 4248 tris, 3 lods
+
+### `engine/meshlet.js` — TSL GPU culling
+- `createMeshletMesh(baked, 0)` → `{ mesh, update(camera), countVisible(camera) }`
+- 做法：**vertex pulling** — `InstancedBufferGeometry`，instance = meshlet，`vertexIndex` → meshlet 顶点表 storage buffer，
+  position/normal/color 都从 storage buffer 取；frustum 6 平面 uniform 在顶点着色器里做球测试，不可见→collapse
+- 一个 instanced draw；`app/meshlet_demo.html` 新页面
+- 实测：71 meshlets / maxV 192 / 4248 tris；近距相机可见 59（CPU 统计只为验证）；180 fps
+- 没做：workbench 那套 prefix-sum + 压缩 + drawIndexedIndirect（three 没有该 API）→ 留在自研 workbench 管线

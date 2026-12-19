@@ -158,3 +158,40 @@ engine.add(lod);   // camera 靠近/远离会自动切
 
 - 自研 WebGPU workbench 的 meshlet GPU culling 还是独立管线（three WebGPURenderer 侧只用到 THREE 内建 frustum culling + LOD）
 - workbench 的 bake / UV / CSG pipeline 还没包成 engine API
+## v3：bake 管线 + meshlet GPU 剔除进 Engine
+
+### `engine/bake.js` — `<h-model>` → THREE 对象
+
+```js
+import { bake, bakeUrl, toGeometry, toMaterial, toMesh, bakeToObject } from './engine/bake.js';
+
+const baked = await bakeUrl('./models/chest.html');   // fetch + bakeModel
+const mesh = toMesh(baked, 0);                        // BufferGeometry (pos/nrm/col/uv) + vertexColors 材质
+engine.add(mesh);
+```
+
+- `bake(src)` = 原来的 `bakeModel(src)`（parse → weld → UV → CSG → LOD → meshlets）
+- `toGeometry(lod)` → BufferGeometry；`toMesh(baked, lod)` → THREE.Mesh；`bakeToObject(src)` 一步到位
+- `<h-model smooth="40">`、CSG 多颜色、UV 都在 bake 里（实测 pipe 的 2 种颜色仍在）
+
+### `engine/meshlet.js` — GPU-driven meshlet 剔除（TSL）
+
+```js
+import { createMeshletMesh } from './engine/meshlet.js';
+const mm = createMeshletMesh(baked, 0);
+engine.add(mm.mesh);
+engine.onUpdate(() => mm.update(engine.camera));   // 更新 6 个视锥平面 uniform
+mm.count; mm.countVisible(camera); // 后者只用于统计，不参与剔除
+```
+
+做法（three WebGPURenderer + TSL，不用自定义管线）：
+- **vertex pulling**：`InstancedBufferGeometry`，instance = meshlet，`vertexIndex` → meshlet 顶点表 storage buffer
+  → position / normal / color storage buffers（`storage(StorageInstancedBufferAttribute, ...)`）
+- **剔除在 GPU 顶点着色器里**：每个 instance 读自己的 bounding sphere，对 6 个 frustum 平面 uniform 做测试，
+  不可见 → `positionNode` 输出 (1e6,1e6,1e6) 被裁掉
+- 一个 instanced draw 画完所有 meshlet（chest: 71 meshlets，maxV=192）
+- 没有做 workbench 那套 prefix-sum + 压缩 + `drawIndexedIndirect`（three 没暴露 drawIndexedIndirect）
+  → 那套留在 workbench 的自研 WebGPU 管线里
+
+`app/meshlet_demo.html` + `meshlet_demo.js`：Engine + bake API + createMeshletMesh + OrbitControls
+`node tools/meshlet_test.mjs`：71 meshlets；近距相机 CPU 统计 59 可见；180 fps。
