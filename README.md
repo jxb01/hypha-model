@@ -414,3 +414,30 @@ read_model_file(name)            -> contents
 ### 验证
 - dist 服务器 8150 起 → index / three_demo / physics_demo / ecs_demo / editor / audio_demo / batched_demo 全 200
 - `model_probe http://127.0.0.1:8150/index.html?model=chest` → ready:true，bake 55.7 ms，报告正常
+---
+
+## 游戏 vertical slice：星尘收集（app/game_demo.html + game_demo.js）
+
+把已有零件拧成一个最小可玩闭环：
+
+- **输入**：WASD（相机 yaw 相对方向）、鼠标 pointer lock 视角（yaw/pitch）、Space 跳、Shift 冲刺
+- **角色控制**：Rapier `createCharacterController` + capsule(0.5, 0.3) kinematic body，autostep / snapToGround
+  - 固定 60 Hz 步进（累积器，最多 5 步/帧）
+- **bitECS**：Player / Pos / Spin / Star 组件 + star spin 系统；玩家 Pos 每步同步
+- **碰撞事件**：12 颗星各有一个 Rapier 传感器 ball collider（`ActiveEvents.COLLISION_EVENTS` + `ActiveCollisionTypes.ALL`）
+  → `EventQueue.drainCollisionEvents` → 收集 → `removeEntity` + removeRigidBody + HUD/音效
+- **动画**：wave.lod0.glb 的 AnimationMixer 播 wave clip
+- **音频**：Howler，blip 用页内 WAV data URI（无音频请求）
+- **场景**：ground + grid + 5 个 crate（静态碰撞体）+ 12 颗 star
+- HUD：⭐ 分数 / 12、toast、fps/grounded/speed；点击遮罩进 pointer lock
+- 测试 API：`window.__gameState()`, `__gameSetKey(code,down)`, `__gameTeleport(x,z)`, `__gameStarPositions()`, `__gameLook(dx,dy)`
+
+`node tools/game_test.mjs` 实测（headless Edge，180 fps）：
+
+```
+initial   pos [0,0.82,0] grounded true
+W 900ms   pos [0,0.82,-3.68] speed 4.4
+jump      pos y 1.95 grounded false jumps 1
+landed    pos [0,0.82,-3.96] grounded true
+teleport→star  score 1 / 12, sounds 1, starsLeft 11
+```
