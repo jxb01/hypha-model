@@ -266,3 +266,25 @@ AI 用 HTML 写：
 - three demo：GLTFLoader 得到 SkinnedMesh + `gltf.animations` → `AnimationMixer`，循环里 `mixer.update(dt)`；骨骼模型只用 LOD0
 - 自研 WebGPU 工作台**没有蒙皮** → 显示静止姿态（动画只在 three 那条路播放）
 - 样例 `app/models/wave.html`（6 骨、84 tris、`wave` 动画）；`node tools/anim_test.mjs` 验证：`skinned:true, anim:'wave', time 0.636→1.352, 181 fps`
+---
+
+## 物理（Rapier，本轮）
+
+`app/physics_demo.html` + `app/physics_demo.js` — Rapier 0.21 (WASM) 的落箱基准。
+
+- **默认用 SIMD build**（`@dimforge/rapier3d-simd-compat`）；`?simd=0` 切标量版
+- 固定步长 1/60 累加器：`while (acc >= h) world.step()` → 60 steps/s
+- 地面：fixed body + `ColliderDesc.cuboid(40, 0.5, 40)`；N 个 box：`RigidBodyDesc.dynamic` + `cuboid(0.25)`，density 1 / friction .6 / restitution .05
+- **渲染只有一个 InstancedMesh**（500–4000 个 box，1 draw call）；每帧从 `body.translation()/rotation()` 填 `instanceMatrix`
+- `window.__physicsState()` → `{count, stepMs, fps, stepsPerSec, awake}`；`window.__physicsSetCount(n)` 重建
+- `node tools/physics_test.mjs [?simd=1]`：headless Edge CDP 基准，`stepMs` 只包 `world.step()`
+
+| boxes | 标量 step | **SIMD step** | SIMD fps |
+|---:|---:|---:|---:|
+| 500 | 1.99 ms | **1.14 ms** | 180 |
+| 1000 | 3.34 ms | **2.22 ms** | 180 |
+| 2000 | 6.46 ms | **4.03 ms** | 180 |
+| 4000 | 14.86 ms | **9.59 ms** | 162 |
+
+SIMD 大约 **1.5–1.8×** 快，约 2.2 µs/体/步（1000 boxes）。
+渲染侧是单个 InstancedMesh → 4000 个 box 也只有 1 个 draw call。

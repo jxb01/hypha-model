@@ -12,6 +12,8 @@
     "@tauri-apps/cli": "^2"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@dimforge/rapier3d-simd-compat": "^0.21.0",
     "@gltf-transform/core": "^4.5.1",
     "earcut": "^3.2.5",
     "manifold-3d": "^4.0.0",
