@@ -25,8 +25,10 @@ console.log('m0', JSON.stringify(await evaluate('JSON.stringify({count: window._
 await evaluate('(() => { const z=document.getElementById("zoom"); z.value=4; z.dispatchEvent(new Event("input")); })()'); await sleep(300); await st('zoom4');
 await evaluate('(() => { const z=document.getElementById("zoom"); z.value=8; z.dispatchEvent(new Event("input")); })()'); await sleep(300); await st('zoom8');
 await evaluate('(() => { const z=document.getElementById("zoom"); z.value=1; z.dispatchEvent(new Event("input")); document.getElementById("cull").click(); })()'); await sleep(500); await st('cull@zoom1'); console.log('vis@zoom1', await evaluate('window.__readVis()'));
+console.log('indirect@zoom1', JSON.stringify(await evaluate('window.__readIndirect()')));
 await evaluate('document.getElementById("cull").click(); 0'); await sleep(200); await st('cull off');
 // force LOD0 (manual) + zoomed in with culling on: off-screen meshlets should be culled
 await evaluate(`(() => { const a=document.getElementById("autolod"); if (a.checked) a.click(); document.querySelector('button[data-lod="0"]').click(); const z=document.getElementById("zoom"); z.min=0.1; z.value=0.2; z.dispatchEvent(new Event("input")); document.getElementById("cull").click(); })()`);
 await sleep(500); await st('cull@lod0 zoom0.2'); console.log('vis@zoom0.2', await evaluate('window.__readVis()'));
+console.log('indirect@zoom0.2', JSON.stringify(await evaluate('window.__readIndirect()')));
 ws.close(); child.kill(); process.exit(0);
