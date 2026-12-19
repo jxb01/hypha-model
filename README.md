@@ -395,3 +395,19 @@ read_model_file(name)            -> contents
 - `CULL_OFFSETS_WGSL` 从单线程 workgroup 改成 **256 线程 Hillis-Steele 并行 scan**（workgroup 共享内存 + barrier）
 - 分块处理（>256 个 meshlet 也能跑）：`base` 用 `workgroupUniformLoad(&vals[255])` 取块内总和，保持 Tint 一致性分析通过
 - 行为验证：`__readVis()` 后手算 Σ counts(可见 meshlet) 与 `__readIndirect().indexCount` 完全一致（例：39 可见 → 7005）
+---
+
+## 打包：一个免 npm 的便携包
+
+- `node start.mjs [port] [--no-open]` → 纯 Node 内置模块起静态服务器 + 打开默认浏览器（默认 8140）
+  - 浏览器端所有库都在 `app/vendor/`（three r187 WebGPU、rapier、manifold、bitecs、tweakpane、howler、xxhash、idb…）→ 不联网、不需要 npm install
+  - Windows 有 `start.cmd`（双击即可）
+- `node tools/pack.mjs` → 生成 `dist/hypha-model/`：app/ + exports/ + start + 纯 node 的 tools（serve/bake/bake_lib），共 89 个文件 15.4 MB
+  - 打包后 zip：`dist/hypha-model-0.1.0.zip` ≈ 5.0 MB
+- 便携包里 `node tools/bake.mjs my.html` 还能用（要 Node 22+ 和本机 Edge，走 CDP）
+- 需要 npm 的 node 工具（export_gltf 用 @gltf-transform/core，bvh 用 three-mesh-bvh）没打进便携包
+- GitHub Release `v0.1.0` 附 zip；也可以直接 `git clone` 后 `node start.mjs`
+
+### 验证
+- dist 服务器 8150 起 → index / three_demo / physics_demo / ecs_demo / editor / audio_demo / batched_demo 全 200
+- `model_probe http://127.0.0.1:8150/index.html?model=chest` → ready:true，bake 55.7 ms，报告正常
