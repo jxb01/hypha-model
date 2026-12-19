@@ -44,6 +44,28 @@ Any element: `x y z` translate · `rx ry rz` rotate in degrees · `sx sy sz` / `
 
 Y is up. Put the bottom at y = 0. About 1 unit is a hand-held prop.
 
+## Rig & animation (optional)
+
+```html
+<h-rig>
+  <h-bone name="root" y="0.8">
+    <h-bone name="armR" x="0.42" y="0.2">
+      <h-bone name="foreR" y="-0.35"></h-bone>
+    </h-bone>
+  </h-bone>
+</h-rig>
+<h-anim name="wave" len="1" loop>
+  <h-track bone="armR" axis="z" keys="0:0 0.25:-45 0.5:0 0.75:20 1:0"/>
+</h-anim>
+```
+
+- `<h-bone name ...>` nested; same transform attrs as geometry (x y z / rx ry rz).
+- Skinning weights are **automatic** (inverse distance to the bone's segment, top 4, normalised).
+- `<h-anim name len loop>` with `<h-track bone axis keys="t:deg …">` (linear keys, one axis per track).
+- Exported to GLB as a glTF skin + animation clips; the three demo plays it with AnimationMixer.
+- The baked workbench (own WebGPU) has no skinning and shows the rest pose.
+- Sample: `app/models/wave.html`.
+
 ## Loop
 
 1. write `models/<name>.html`

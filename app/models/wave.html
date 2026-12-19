@@ -1,0 +1,26 @@
+<h-model name="waver">
+  <h-rig>
+    <h-bone name="root" y="0.8">
+      <h-bone name="spine" y="0.25">
+        <h-bone name="head" y="0.5"></h-bone>
+        <h-bone name="armR" x="0.42" y="0.2">
+          <h-bone name="foreR" y="-0.35"></h-bone>
+        </h-bone>
+        <h-bone name="armL" x="-0.42" y="0.2"></h-bone>
+      </h-bone>
+    </h-bone>
+  </h-rig>
+
+  <h-box size="0.55 0.7 0.32" y="0.8" color="#7f9bc4"></h-box>
+  <h-box size="0.36 0.32 0.32" y="1.45" color="#c9d6e8"></h-box>
+  <h-box size="0.14 0.36 0.14" x="0.45" y="1.15" color="#d9a066"></h-box>
+  <h-box size="0.12 0.34 0.12" x="0.45" y="0.8" color="#d9a066"></h-box>
+  <h-box size="0.14 0.36 0.14" x="-0.45" y="1.15" color="#d9a066"></h-box>
+  <h-box size="0.16 0.5 0.16" x="-0.16" y="0.25" color="#5f6b7f"></h-box>
+  <h-box size="0.16 0.5 0.16" x="0.16" y="0.25" color="#5f6b7f"></h-box>
+
+  <h-anim name="wave" len="1" loop>
+    <h-track bone="armR" axis="z" keys="0:0 0.25:-45 0.5:0 0.75:20 1:0"/>
+    <h-track bone="head" axis="y" keys="0:0 0.5:20 1:0"/>
+  </h-anim>
+</h-model>

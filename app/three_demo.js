@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const NAMES = ['chest', 'tree', 'sword', 'vase', 'crate', 'star', 'fence', 'pipe'];
-const state = { name: null, lods: null, backend: '', fps: 0 };
+const NAMES = ['chest', 'wave', 'tree', 'sword', 'vase', 'crate', 'star', 'fence', 'pipe'];
+const state = { name: null, lods: null, backend: '', fps: 0, anim: null };
+let mixer = null;
 
 const renderer = new THREE.WebGPURenderer({ antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio || 1);
@@ -50,42 +51,61 @@ function firstMesh(root) {
 
 async function loadModel(name) {
   state.name = name;
-  const meshes = [];
-  for (let i = 0; i < 3; i++) {
-    const g = await loader.loadAsync('./exports/' + name + '.lod' + i + '.glb');
-    const mm = firstMesh(g.scene);
-    mm.material.map = checker; mm.material.needsUpdate = true;
-    meshes.push(mm);
-  }
-  const lod = new THREE.LOD();
-  lod.addLevel(meshes[0], 0);
-  lod.addLevel(meshes[1], 6);
-  lod.addLevel(meshes[2], 12);
-  if (current) scene.remove(current);
-  scene.add(lod);
-  current = lod;
-  state.lods = lod;
+  state.anim = null;
+  const g0 = await loader.loadAsync('./exports/' + name + '.lod0.glb');
+  const m0 = firstMesh(g0.scene);
+  m0.material.map = checker; m0.material.needsUpdate = true;
 
-  const box = new THREE.Box3().setFromObject(lod);
+  if (current) scene.remove(current);
+  if (mixer) { mixer.stopAllAction(); mixer = null; }
+
+  if (g0.animations && g0.animations.length) {
+    // skinned model: glTF skin + animation clips, played by AnimationMixer
+    current = g0.scene;
+    scene.add(current);
+    mixer = new THREE.AnimationMixer(g0.scene);
+    for (const clip of g0.animations) mixer.clipAction(clip).play();
+    state.anim = g0.animations.map(c => c.name).join(',');
+  } else {
+    const meshes = [m0];
+    for (let i = 1; i < 3; i++) {
+      const g = await loader.loadAsync('./exports/' + name + '.lod' + i + '.glb');
+      const mm = firstMesh(g.scene);
+      mm.material.map = checker; mm.material.needsUpdate = true;
+      meshes.push(mm);
+    }
+    const lod = new THREE.LOD();
+    lod.addLevel(meshes[0], 0);
+    lod.addLevel(meshes[1], 6);
+    lod.addLevel(meshes[2], 12);
+    current = lod;
+    scene.add(lod);
+    state.lods = lod;
+  }
+
+  const box = new THREE.Box3().setFromObject(current);
   const c = box.getCenter(new THREE.Vector3());
   const r = box.getSize(new THREE.Vector3()).length() * 1.1;
   controls.target.copy(c);
   camera.position.set(c.x + r * 0.55, c.y + r * 0.42, c.z + r * 0.8);
   controls.update();
   document.title = 'three: ' + name;
-  window.__threeState = () => ({ name: state.name, backend: state.backend, fps: state.fps, lod: current.getCurrentLevel(), tris: 0 });
+  window.__threeState = () => ({ name: state.name, backend: state.backend, fps: state.fps, lod: current.getCurrentLevel ? current.getCurrentLevel() : -1, anim: state.anim, skinned: !!mixer, time: mixer ? +mixer.time.toFixed(3) : 0 });
 }
 
 let frames = 0, t0 = performance.now();
+let lastT = performance.now();
 renderer.setAnimationLoop(() => {
+  const nowT = performance.now();
+  const dt = Math.min(0.05, (nowT - lastT) / 1000); lastT = nowT;
+  if (mixer) mixer.update(dt);
   controls.update();
   renderer.render(scene, camera);
   frames++;
-  const now = performance.now();
-  if (now - t0 > 500) {
-    state.fps = Math.round(frames * 1000 / (now - t0));
-    frames = 0; t0 = now;
-    document.getElementById('stat').innerHTML = 'backend <b>' + state.backend + '</b> · <b>' + state.fps + '</b> fps';
+  if (nowT - t0 > 500) {
+    state.fps = Math.round(frames * 1000 / (nowT - t0));
+    frames = 0; t0 = nowT;
+    document.getElementById('stat').innerHTML = 'backend <b>' + state.backend + '</b> · <b>' + state.fps + '</b> fps' + (state.anim ? ' · anim <b>' + state.anim + '</b>' : '');
   }
 });
 

@@ -237,3 +237,32 @@ GLB 导出加了 **TEXCOORD_0**；three demo 里给材质贴了一张 CanvasText
 
 ⚠️ xatlasjs 0.2.0 的 web bundle 加载后 `window.XAtlas == {}`（Api 没导出，实际不可用），
 所以我没接 xatlas，用了逐图元解析 UV（无需 wasm，bake 没变慢）。以后想用 xatlas 得自己 build 或修 export。
+---
+
+## 骨骼动画（本轮）
+
+AI 用 HTML 写：
+
+```html
+<h-rig>
+  <h-bone name="root" y="0.8">
+    <h-bone name="spine" y="0.25">
+      <h-bone name="head" y="0.5"></h-bone>
+      <h-bone name="armR" x="0.42" y="0.2"><h-bone name="foreR" y="-0.35"></h-bone></h-bone>
+    </h-bone>
+  </h-bone>
+</h-rig>
+
+<h-anim name="wave" len="1" loop>
+  <h-track bone="armR" axis="z" keys="0:0 0.25:-45 0.5:0 0.75:20 1:0"/>
+  <h-track bone="head" axis="y" keys="0:0 0.5:20 1:0"/>
+</h-anim>
+```
+
+- `<h-bone>` 嵌套，属性同几何（x y z / rx ry rz）→ 静止姿态的世界矩阵、inverseBindMatrices
+- **权重自动算**：每个顶点到每根骨骼线段（bone→子骨骼平均位置）的距离，取最近 4 个，权重 1/(d+0.02)³ 归一化 → `JOINTS_0` / `WEIGHTS_0`
+- `<h-anim name len loop>` + `<h-track bone axis keys="t:deg …">`：单轴欧拉关键帧，线性插值 → 四元数（Ry·Rx·Rz，与 localMatrix 一致）
+- glTF 导出：`skin`（joints + inverseBindMatrices）+ 每根被动画骨骼一条 `rotation` 通道（LINEAR sampler）
+- three demo：GLTFLoader 得到 SkinnedMesh + `gltf.animations` → `AnimationMixer`，循环里 `mixer.update(dt)`；骨骼模型只用 LOD0
+- 自研 WebGPU 工作台**没有蒙皮** → 显示静止姿态（动画只在 three 那条路播放）
+- 样例 `app/models/wave.html`（6 骨、84 tris、`wave` 动画）；`node tools/anim_test.mjs` 验证：`skinned:true, anim:'wave', time 0.636→1.352, 181 fps`

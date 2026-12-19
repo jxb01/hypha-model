@@ -521,6 +521,116 @@ function simplifyLod(mesh, ratio) {
   return null;
 }
 
+// ---- skeleton / skinning / animation (all authored as <h-rig> / <h-anim>) ---
+
+function invert4(m) {
+  const a = m.slice();
+  const inv = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+  for (let i = 0; i < 4; i++) {
+    let piv = i;
+    for (let j = i + 1; j < 4; j++) if (Math.abs(a[j*4+i]) > Math.abs(a[piv*4+i])) piv = j;
+    if (Math.abs(a[piv*4+i]) < 1e-12) return null;
+    if (piv !== i) for (let k = 0; k < 4; k++) { const t = a[i*4+k]; a[i*4+k] = a[piv*4+k]; a[piv*4+k] = t; const u = inv[i*4+k]; inv[i*4+k] = inv[piv*4+k]; inv[piv*4+k] = u; }
+    const d = a[i*4+i];
+    for (let k = 0; k < 4; k++) { a[i*4+k] /= d; inv[i*4+k] /= d; }
+    for (let j = 0; j < 4; j++) if (j !== i) { const f = a[j*4+i]; if (f) for (let k = 0; k < 4; k++) { a[j*4+k] -= f * a[i*4+k]; inv[j*4+k] -= f * inv[i*4+k]; } }
+  }
+  return inv;
+}
+
+function parseRig(model) {
+  const rigEl = model.querySelector('h-rig');
+  if (!rigEl) return null;
+  const names = [], parent = [], local = [];
+  const add = (el, p) => {
+    for (const c of el.children) {
+      if (c.tagName.toLowerCase() !== 'h-bone') continue;
+      const i = names.length;
+      names.push(c.getAttribute('name') || ('bone' + i));
+      parent.push(p);
+      local.push(...localMatrix(c));
+      add(c, i);
+    }
+  };
+  add(rigEl, -1);
+  if (!names.length) return null;
+  const world = [];
+  for (let i = 0; i < names.length; i++) {
+    const li = local.slice(i*16, i*16+16);
+    const w = parent[i] < 0 ? li : m4mul(world.slice(parent[i]*16, parent[i]*16+16), li);
+    world.push(...w);
+  }
+  const ibm = [];
+  for (let i = 0; i < names.length; i++) {
+    const inv = invert4(world.slice(i*16, i*16+16));
+    ibm.push(...(inv || [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]));
+  }
+  return { names, parent, local, world, ibm };
+}
+
+// automatic weights: inverse-distance to each bone's segment (bone -> mean of its children)
+function autoWeights(mesh, rig) {
+  const n = mesh.pos.length / 3, nb = rig.names.length;
+  const p = [];
+  for (let i = 0; i < nb; i++) p.push([rig.world[i*16+3], rig.world[i*16+7], rig.world[i*16+11]]);
+  const kids = Array.from({ length: nb }, () => []);
+  for (let i = 0; i < nb; i++) if (rig.parent[i] >= 0) kids[rig.parent[i]].push(i);
+  const seg = p.map((a, i) => {
+    if (!kids[i].length) return [a[0],a[1],a[2], a[0],a[1],a[2]];
+    let x=0,y=0,z=0;
+    for (const k of kids[i]) { x += p[k][0]; y += p[k][1]; z += p[k][2]; }
+    return [a[0],a[1],a[2], x/kids[i].length, y/kids[i].length, z/kids[i].length];
+  });
+  const joints = new Uint16Array(n * 4), weights = new Float32Array(n * 4);
+  const order = [];
+  for (let i = 0; i < nb; i++) order.push(i);
+  for (let v = 0; v < n; v++) {
+    const px = mesh.pos[v*3], py = mesh.pos[v*3+1], pz = mesh.pos[v*3+2];
+    const ds = [];
+    for (let i = 0; i < nb; i++) {
+      const s = seg[i];
+      const abx = s[3]-s[0], aby = s[4]-s[1], abz = s[5]-s[2];
+      const l2 = abx*abx + aby*aby + abz*abz;
+      let t = l2 > 1e-12 ? ((px-s[0])*abx + (py-s[1])*aby + (pz-s[2])*abz) / l2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const dx = px - (s[0] + abx*t), dy = py - (s[1] + aby*t), dz = pz - (s[2] + abz*t);
+      ds.push([Math.sqrt(dx*dx + dy*dy + dz*dz), i]);
+    }
+    ds.sort((a, b) => a[0] - b[0]);
+    const k = Math.min(4, nb);
+    let sum = 0; const ww = [];
+    for (let j = 0; j < k; j++) { const w = 1 / Math.pow(ds[j][0] + 0.02, 3); ww.push(w); sum += w; }
+    for (let j = 0; j < k; j++) { joints[v*4+j] = ds[j][1]; weights[v*4+j] = ww[j] / sum; }
+  }
+  return { joints, weights };
+}
+
+function parseAnims(model, rig) {
+  const out = [];
+  const animEls = model.querySelectorAll('h-anim');
+  if (!animEls.length) return out;
+  if (!rig) throw new Error('<h-anim> needs an <h-rig>');
+  const byName = new Map(rig.names.map((n, i) => [n, i]));
+  for (const a of animEls) {
+    const name = a.getAttribute('name') || 'anim';
+    const len = num(a.getAttribute('len'), 1);
+    const loop = a.hasAttribute('loop') && a.getAttribute('loop') !== '0';
+    const tracks = [];
+    for (const tr of a.querySelectorAll('h-track')) {
+      const bi = byName.get(tr.getAttribute('bone'));
+      if (bi === undefined) throw new Error('animation track: unknown bone ' + tr.getAttribute('bone'));
+      const axis = (tr.getAttribute('axis') || 'x').toLowerCase();
+      if (axis !== 'x' && axis !== 'y' && axis !== 'z') throw new Error('h-track axis must be x/y/z');
+      const keys = String(tr.getAttribute('keys') || '').trim().split(/[\s;]+/).filter(Boolean).map(s => {
+        const q = s.split(':');
+        return [parseFloat(q[0]), parseFloat(q[1])];
+      }).filter(k => Number.isFinite(k[0]) && Number.isFinite(k[1])).sort((u, v) => u[0] - v[0]);
+      if (keys.length) tracks.push({ bone: bi, axis, keys });
+    }
+    out.push({ name, len, loop, tracks });
+  }
+  return out;
+}
 export function bakeModel(src, opts = {}) {
   const t0 = performance.now();
   const doc = new DOMParser().parseFromString(normalizeSelfClosing(src), 'text/html');
@@ -533,6 +643,9 @@ export function bakeModel(src, opts = {}) {
   if (!raw.idx.length) throw new Error('model has no geometry (use h-box / h-sphere / h-cylinder / h-cone / h-torus)');
 
   const welded = weld(raw);
+  const rig = parseRig(model);
+  const weights = rig ? autoWeights(welded, rig) : null;
+  const anims = parseAnims(model, rig);
   const lods = [welded];
   for (const target of [0.55, 0.22]) {
     const m = simplifyLod(welded, target) || pickLod(welded, target);
@@ -584,10 +697,12 @@ export function bakeModel(src, opts = {}) {
     bytes: lods.map(bytes),
     compressed: compressed,
     meshlets: meshlets,
+    bones: rig ? rig.names.length : 0,
+    anims: anims.map(a => a.name),
     aabb: aabbOf(welded),
     ms: +(performance.now() - t0).toFixed(2),
   };
-  return { name, lods, report, enc: encoded, meshlets: meshletData };
+  return { name, lods, report, enc: encoded, meshlets: meshletData, rig, weights, anims };
 }
 
 export function signedVolume(mesh) {
