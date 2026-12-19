@@ -25,5 +25,6 @@
     "three-mesh-bvh": "^0.10.1",
     "tweakpane": "^4.0.5",
     "xxhash-wasm": "^1.1.0"
-  }
+  },
+  "description": "Hypha Model — 文本优先的 3D 界面层：写 <h-model> HTML，WebGPU 引擎（物理/ECS/UI）立刻跑起来"
 }

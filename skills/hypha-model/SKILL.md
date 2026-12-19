@@ -1,6 +1,6 @@
 ---
 name: hypha-model
-description: Build 3D game models as <h-model> HTML (no Blender, no binary assets), bake them, get LODs for free, and look at the rendered screenshot. Use when someone asks for a 3D model, prop, character part, or procedural asset.
+description: Build 3D interfaces, scenes and models as <h-model> HTML on the Hypha Model engine layer (no Blender, no binary assets) — bake, LODs, physics/ECS/input/UI — and look at the rendered screenshot. Use when someone asks for a 3D interface, 3D dashboard, viewer, 3D model, prop, character part, procedural asset or an interactive 3D scene.
 ---
 
 # Hypha Model

@@ -1,6 +1,6 @@
 # Hypha Model · Engine Layer (`app/engine/`)
 
-`app/engine/` 是**可复用的运行时层**。游戏（如 `app/game_demo.html`）是内容层，应该建立在它上面；
+`app/engine/` 是**可复用的 3D 界面 / 场景运行时层**。3D 界面、场景编辑器、游戏（如 `app/game_demo.html`）是内容层，应该建立在它上面；
 演示页面只是各个能力的 sample。
 
 ```js
@@ -152,7 +152,7 @@ engine.add(lod);   // camera 靠近/远离会自动切
 - 用 `engine.ECS` + `engine.useECS()`、`engine.entities.attach()` 挂 mesh
 - 用 `engine.ui` 的 HUD/overlay/toast/flash/on
 - 用 `engine.audio`（AudioBus）+ `engine.assets.synth()`
-- 游戏自己的逻辑只剩内容：关卡数据、星星/星灵/红心、存档
+- 应用自己的逻辑只剩内容：关卡数据、星星/星灵/红心、存档
 
 ### 尚在引擎外的
 

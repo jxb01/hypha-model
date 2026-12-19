@@ -1,8 +1,22 @@
 # Hypha Model
 
-**给 AI 的 HTML 模型层**：用一个 `<h-model>` 文档描述 3D 模型，引擎负责烘焙、自动优化，WebGPU 立刻显示。
+**给 AI 的 3D 界面层** —— 写 HTML，得到可交互的 3D 界面。
+
+一个 `<h-model>` 文档描述几何，`app/engine/` 出渲染、物理、ECS、输入、音频和 UI。3D 仪表盘、空间 HUD、
+产品展示、带手柄的查看器、交互场景、游戏原型——同一套文本标记；不用 Blender，不用导出 FBX。
 
 ![workbench](docs/workbench.png)
+
+## 它适合做什么
+
+- **3D 界面 / 空间化 UI** — 3D 仪表盘和 HUD、带 TransformControls 手柄的查看器、参数化产品展示、可交互数据可视化
+  （`engine.ui` 的 HUD / overlay / toast + three 的 TSL 节点材质）
+- **3D 模型** — `<h-model>` 几何 → bake（焊接 / UV / CSG 多色 / LOD / 硬边平滑）→ 显示
+- **交互场景** — ECS + Rapier 物理 + 骨骼动画 + 音频 + 鼠标键盘输入
+- **游戏原型** — 完整例子 `app/game_demo.html`（3 关 · 星灵 · 红心 · 存档）
+
+> 一句话：**Hypha Model = 文本优先的 3D 界面层** —— AI 写 HTML → bake → WebGPU 3D 界面。
+> 好写、可 diff、可复现；能做界面，也能做模型和游戏。
 
 ## 为什么
 
@@ -14,8 +28,7 @@
 ## 快速开始
 
 ```bash
-node tools/serve.mjs app 8140
-# open http://127.0.0.1:8140/index.html
+node start.mjs        # → http://127.0.0.1:8140/index.html   （Windows 也可以双击 start.cmd）
 ```
 
 或者在 Tauri 2 里跑同样的页面：
