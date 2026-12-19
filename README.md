@@ -441,3 +441,33 @@ jump      pos y 1.95 grounded false jumps 1
 landed    pos [0,0.82,-3.96] grounded true
 teleport→star  score 1 / 12, sounds 1, starsLeft 11
 ```
+---
+
+## 内容层 v2：3 关 · 星灵敌人 · 红心 · 菜单/暂停/存档
+
+- 新敌人模型 `app/models/wisp.html`（sphere + cone + torus，3168 tris）→ `exports/wisp.lod0/1/2.glb`
+- `LEVELS` 数据：3 张关卡的 stars / crates / enemies / hearts
+  - 1 · 星尘草原：10⭐ · 1 星灵 · 1 ❤
+  - 2 · 星灵回廊：12⭐ · 3 星灵 · 1 ❤
+  - 3 · 暗影星界：12⭐ · 5 星灵 · 2 ❤
+- **敌人 AI**：距玩家 < 8m 追击（速度 1.3 → 2.1），否则绕出生点 1.6m 小圈巡逻；接触 < 1.05 → 扣 1 血 + 1.2s 无敌 + 红闪
+- **红心**：距离 < 0.8 且 hp < 5 → +1 血
+- **状态机**：menu / playing / paused / levelclear / gameover；Esc 或指针锁定丢失 → 暂停
+  - 主菜单（关卡列表 + 最佳时间 + 锁）、暂停、过关（下一关 →）、失败（再来一次）
+- **存档** localStorage `hypha.game.save.v1`：`unlocked` + `best` 时间；过关写，重新打开还在
+- HUD：关卡名 · ❤️×5 · ⭐ n/total · 计时；toast / 受击红闪 / fps
+
+`node tools/game_test.mjs` 实测：
+
+```
+start L0            hp 3 score 0 total 10 enemies 1 hearts 1 unlocked 1
+W 800ms             pos z -3.31
+jump                y 1.95 grounded false
+star collected      score 1 (hp 2, 被星灵追上)
+enemy hit           hp 1, invuln 0.95, sounds 3
+heart heal          hp 2, hearts 0
+restarted L0        hp 3 score 0
+collect all         phase levelclear score 10 unlocked 2
+start L1            phase playing level 1 hp 3 total 12 enemies 3
+Esc                 phase paused · overlay 已暂停
+```
