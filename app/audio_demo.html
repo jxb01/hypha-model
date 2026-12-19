@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hypha Model · 音频 Howler</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070b12; color: #e6eaf2;
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+  .wrap { display: flex; flex-direction: column; align-items: center; padding: 16px; gap: 12px; }
+  header { width: min(960px, 96vw); display: flex; align-items: baseline; gap: 12px; }
+  h1 { font-size: 18px; margin: 0; }
+  h1 span { color: #4d6bfe; }
+  .sub { color: #8a94a6; font-size: 13px; }
+  canvas { width: min(960px, 96vw); height: auto; aspect-ratio: 16 / 9; border: 1px solid #1e2738;
+    border-radius: 12px; display: block; background: #05070c; }
+  .bar { width: min(960px, 96vw); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button { background: #121826; color: #dbe4f5; border: 1px solid #23304a; border-radius: 8px;
+    padding: 7px 12px; font-size: 13px; cursor: pointer; font-family: inherit; }
+  button.on { border-color: #4d6bfe; background: #1a2440; }
+  #stat { margin-left: auto; font-size: 12.5px; color: #8a94a6; font-variant-numeric: tabular-nums; }
+  #stat b { color: #5be49b; font-weight: 600; }
+  #link { color: #7f93bd; font-size: 12px; margin-left: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Hypha <span>·</span> 音频 · Howler 2.2.4</h1>
+    <div class="sub">Web Audio · 球撞墙触发音效 · 池化 + 限流</div>
+    <a id="link" href="./index.html">← 烘焙台</a>
+  </header>
+  <canvas id="c" width="960" height="540"></canvas>
+  <div class="bar">
+    <button data-s="blip">blip</button>
+    <button data-s="thud">thud</button>
+    <button data-s="pluck">pluck</button>
+    <button id="loop">chord 循环</button>
+    <span id="stat">loading…</span>
+  </div>
+</div>
+<script src="./vendor/howler.min.js"></script>
+<script type="module" src="./audio_demo.js"></script>
+</body>
+</html>

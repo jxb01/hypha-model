@@ -11,7 +11,11 @@ http.createServer(async (req, res) => {
     if (u.pathname === '/') p = path.join(dir, 'index.html');
     if (u.pathname.startsWith('/exports/')) p = path.join(dir, '..', decodeURIComponent(u.pathname.slice(1)));
     const b = await readFile(p);
-    res.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' });
+    res.writeHead(200, {
+      'content-type': types[path.extname(p)] || 'application/octet-stream',
+      'content-disposition': 'inline',
+      'x-content-type-options': 'nosniff',
+    });
     res.end(b);
   } catch { res.writeHead(404); res.end('not found'); }
 }).listen(port, '127.0.0.1', () => console.log('serving ' + dir + ' on ' + port));

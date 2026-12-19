@@ -307,3 +307,15 @@ SIMD 大约 **1.5–1.8×** 快，约 2.2 µs/体/步（1000 boxes）。
 | 100,000 | 2.29 ms | 175 |
 
 100k 实体约 2.3 ms/帧（含 query 迭代 + 积分 + 反弹）。
+---
+
+## 音频（Howler，本轮）
+
+`app/audio_demo.html` + `app/audio_demo.js` — Howler 2.2.4。
+
+- 4 个 Howl：`blip` / `thud` / `pluck` / `chord`（loop）；`pool` 24/8/8
+- **声音在页面内用 JS 合成 WAV 字节 → base64 data URI → `new Howl({src:[uri]})`** —— 没有 `.wav` 网络请求，
+  IDM 这类下载管理器不会弹出下载（之前的 `./audio/*.wav` 会被它截走）
+- 14 个球在 2D 框里弹，撞左右墙触发 blip（rate 按 x 映射 0.75–1.6），限流 24/s（防止 mixer 被刷爆）
+- `window.__audioState()` → `{loaded, plays, playsPerSec, usingWebAudio}`；`node tools/audio_test.mjs`：loaded 4/4, usingWebAudio true, play() 0.03–0.05 ms/次, plays/s ≈ 10
+- `serve.mjs` 所有响应加 `Content-Disposition: inline` + `X-Content-Type-Options: nosniff`（减少被下载管理器盯上）
