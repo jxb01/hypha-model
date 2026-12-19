@@ -319,3 +319,26 @@ SIMD 大约 **1.5–1.8×** 快，约 2.2 µs/体/步（1000 boxes）。
 - 14 个球在 2D 框里弹，撞左右墙触发 blip（rate 按 x 映射 0.75–1.6），限流 24/s（防止 mixer 被刷爆）
 - `window.__audioState()` → `{loaded, plays, playsPerSec, usingWebAudio}`；`node tools/audio_test.mjs`：loaded 4/4, usingWebAudio true, play() 0.03–0.05 ms/次, plays/s ≈ 10
 - `serve.mjs` 所有响应加 `Content-Disposition: inline` + `X-Content-Type-Options: nosniff`（减少被下载管理器盯上）
+---
+
+## 编辑器 GUI + Tauri 文件系统（本轮）
+
+`app/editor.html` + `app/editor.js`：
+
+- three WebGPURenderer + **TransformControls** 手柄（移动 / 旋转 / 缩放整个模型）；`tc.getHelper()` 加进场景
+- **Tweakpane 4.0.5** 面板：model 下拉 / mode / 光照 exposure / light / wireframe / 重置变换
+- `window.__editorState()`、`__editorLoad(name)`、`__editorMove(x,y,z)`、`__editorSetMode(mode)`
+- `node tools/editor_test.mjs`：ready ✓，state loaded:true，切 rotate + move(1,2,3) 生效，Tweakpane 面板已挂载
+
+**Tauri 真正接上文件系统**（`src-tauri/src/lib.rs`）：
+
+```
+save_model_file(name, contents)  -> <app_data_dir>/models/<name>.html  返回路径
+list_model_files()               -> Vec<String>  (*.html)
+read_model_file(name)            -> contents
+```
+
+- 烘焙台的「保存为模型」仍写 localStorage；在 Tauri 里再 invoke `save_model_file` 写到真实磁盘（状态栏显示路径）
+- 「已保存的模型」下拉里会多出 `💾 xxx.html`（来自 `list_model_files`），选中 → `read_model_file` → 回填 textarea
+- 没走官方 fs/dialog 插件：用 Rust `std::fs` 命令，绕开 Tauri 2 的权限 scope 配置；`cargo check` 通过
+- 浏览器（非 Tauri）下这些 invoke 不执行，行为不变（model_probe 回归通过）

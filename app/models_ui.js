@@ -295,12 +295,17 @@ async function main() {
   document.getElementById('zoom').addEventListener('input', (e) => { zoom = +e.target.value; });
   window.__modelState = () => ({ lodIndex, autoLod, cullOn, zoom, visibleMeshlets, idxCount, decodeMs: lastDecodeMs });
   document.getElementById('bake').addEventListener('click', () => doBake(srcEl.value));
-  document.getElementById('save').addEventListener('click', () => {
+  document.getElementById('save').addEventListener('click', async () => {
     if (!currentBaked) return;
     const name = prompt('模型名', currentBaked.name);
     if (!name) return;
     const db = loadDb(); db[name] = srcEl.value; saveDb(db); refreshSaved(name);
     statusEl.textContent = '已保存 ' + name;
+    const tai = window.__TAURI__;
+    if (tai && tai.core) {
+      try { const p = await tai.core.invoke('save_model_file', { name, contents: srcEl.value }); statusEl.textContent = '已保存到磁盘 ' + p; }
+      catch (e) { statusEl.textContent = '磁盘保存失败: ' + e; }
+    }
   });
   sampleEl.addEventListener('change', async () => {
     if (!sampleEl.value) return;
@@ -308,13 +313,31 @@ async function main() {
     srcEl.value = await r.text();
     doBake(srcEl.value);
   });
-  savedEl.addEventListener('change', () => {
+  savedEl.addEventListener('change', async () => {
+    const v = savedEl.value;
+    if (v.startsWith('file:')) {
+      const tai = window.__TAURI__;
+      if (tai && tai.core) {
+        try { srcEl.value = await tai.core.invoke('read_model_file', { name: v.slice(5) }); doBake(srcEl.value); }
+        catch (e) { statusEl.textContent = '读取失败: ' + e; }
+      }
+      return;
+    }
     const db = loadDb();
-    if (!db[savedEl.value]) return;
-    srcEl.value = db[savedEl.value];
+    if (!db[v]) return;
+    srcEl.value = db[v];
     doBake(srcEl.value);
   });
   refreshSaved();
+  {
+    const tai = window.__TAURI__;
+    if (tai && tai.core) {
+      try {
+        const files = await tai.core.invoke('list_model_files');
+        for (const f of files) { const o = document.createElement('option'); o.value = 'file:' + f; o.textContent = '💾 ' + f; savedEl.appendChild(o); }
+      } catch (e) { statusEl.textContent = '磁盘列表失败: ' + e; }
+    }
+  }
   const q = new URLSearchParams(location.search).get('model');
   const first = q ? './models/' + q + '.html' : './models/crate.html';
   const r = await fetch(first);

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hypha Model · 编辑器</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070b12; color: #e6eaf2; overflow: hidden;
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+  #app { position: fixed; inset: 0; }
+  header { position: fixed; top: 14px; left: 16px; right: 16px; display: flex; gap: 12px; align-items: baseline; z-index: 5; pointer-events: none; }
+  h1 { font-size: 18px; margin: 0; }
+  h1 span { color: #4d6bfe; }
+  .sub { color: #8a94a6; font-size: 13px; }
+  header a { pointer-events: auto; color: #7f93bd; font-size: 12px; margin-left: auto; }
+  #panel { position: fixed; top: 56px; right: 14px; width: 270px; z-index: 10; }
+  #stat { position: fixed; bottom: 16px; right: 16px; font-size: 12.5px; color: #8a94a6; z-index: 5;
+    text-align: right; font-variant-numeric: tabular-nums; }
+  #stat b { color: #5be49b; font-weight: 600; }
+  .hint { position: fixed; bottom: 16px; left: 16px; font-size: 12.5px; color: #6f7b90; z-index: 5; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/three.webgpu.js",
+  "three/webgpu": "./vendor/three/three.webgpu.js",
+  "three/tsl": "./vendor/three/three.tsl.js",
+  "three/addons/": "./vendor/three/"
+} }
+</script>
+</head>
+<body>
+<div id="app"></div>
+<header>
+  <h1>Hypha <span>·</span> 模型编辑器</h1>
+  <div class="sub">TransformControls 手柄 · Tweakpane 面板</div>
+  <a href="./index.html">← 烘焙台</a>
+</header>
+<div id="panel"></div>
+<div class="hint">拖动手柄：移动 / 旋转 / 缩放整个模型</div>
+<div id="stat"></div>
+<script type="module" src="./editor.js"></script>
+</body>
+</html>
